@@ -1,33 +1,5 @@
 [
   {
-    "storm_id": "MONITORING_LPA02",
-    "atcf_id": "LPA02",
-    "init_date": "20261126",
-    "cycle": "12Z",
-    "model": "gdm_wnc_large",
-    "unique_key": "MONITORING_LPA02_20261126T12Z",
-    "filename": "MONITORING_LPA02_20261126_12Z_gdm_wnc_large.png",
-    "alt_filename": "MONITORING_LPA02_20261126_12Z_gdm_wnc_large.png",
-    "is_monitoring": true,
-    "region": "WEST OF PALAU",
-    "basin": "WP",
-    "timestamp": "2026-11-26T21:26:25.705393+00:00"
-  },
-  {
-    "storm_id": "MONITORING_LPA01",
-    "atcf_id": "LPA01",
-    "init_date": "20261126",
-    "cycle": "12Z",
-    "model": "gdm_wnc_large",
-    "unique_key": "MONITORING_LPA01_20261126T12Z",
-    "filename": "MONITORING_LPA01_20261126_12Z_gdm_wnc_large.png",
-    "alt_filename": "MONITORING_LPA01_20261126_12Z_gdm_wnc_large.png",
-    "is_monitoring": true,
-    "region": "EAST OF PALAU",
-    "basin": "WP",
-    "timestamp": "2026-11-26T21:26:27.528674+00:00"
-  },
-  {
     "storm_id": "MONITORING_LPA01",
     "atcf_id": "LPA01",
     "init_date": "20261126",
@@ -250,5 +222,33 @@
     "region": "SULU SEA",
     "basin": "WP",
     "timestamp": "2026-11-28T13:34:39.568900+00:00"
+  },
+  {
+    "storm_id": "MONITORING_LPA01",
+    "atcf_id": "LPA01",
+    "init_date": "20261128",
+    "cycle": "12Z",
+    "model": "gdm_wncv3",
+    "unique_key": "MONITORING_LPA01_20261128T12Z",
+    "filename": "MONITORING_LPA01_20261128_12Z_gdm_wncv3.png",
+    "alt_filename": "MONITORING_LPA01_20261128_12Z_gdm_wncv3.png",
+    "is_monitoring": true,
+    "region": "WEST OF PALAU",
+    "basin": "WP",
+    "timestamp": "2026-11-28T19:57:03.294673+00:00"
+  },
+  {
+    "storm_id": "MONITORING_LPA01",
+    "atcf_id": "LPA01",
+    "init_date": "20261128",
+    "cycle": "12Z",
+    "model": "gdm_wnc_large",
+    "unique_key": "MONITORING_LPA01_20261128T12Z",
+    "filename": "MONITORING_LPA01_20261128_12Z_gdm_wnc_large.png",
+    "alt_filename": "MONITORING_LPA01_20261128_12Z_gdm_wnc_large.png",
+    "is_monitoring": true,
+    "region": "WEST OF PALAU",
+    "basin": "WP",
+    "timestamp": "2026-11-28T19:57:05.786838+00:00"
   }
 ]
