@@ -249,7 +249,7 @@
     "is_monitoring": true,
     "region": "WEST OF PALAU",
     "basin": "WP",
-    "timestamp": "2026-11-29T01:49:14.069156+00:00"
+    "timestamp": "2026-11-29T07:09:56.758736+00:00"
   },
   {
     "storm_id": "MONITORING_LPA01",
@@ -263,6 +263,6 @@
     "is_monitoring": true,
     "region": "SULU SEA",
     "basin": "WP",
-    "timestamp": "2026-11-29T01:49:15.186315+00:00"
+    "timestamp": "2026-11-29T07:09:58.158130+00:00"
   }
 ]
