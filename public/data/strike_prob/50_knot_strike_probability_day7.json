@@ -1,1 +1,1 @@
-{"features":[{"geometry":{"coordinates":[[[[176.75,-10.172],[177.0,-10.098],[177.049,-10.0],[177.0,-9.828],[176.75,-9.938],[176.612,-10.0],[176.75,-10.172]]]],"type":"MultiPolygon"},"properties":{"fill":"#460a5d","fill-opacity":0.9,"stroke":"#460a5d","stroke-opacity":1,"stroke-width":1,"title":"0.05-0.10 "},"type":"Feature"}],"type":"FeatureCollection"}
+{"type": "FeatureCollection", "features": []}
