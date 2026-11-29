@@ -3,20 +3,6 @@
     "storm_id": "MONITORING_LPA01",
     "atcf_id": "LPA01",
     "init_date": "20261127",
-    "cycle": "12Z",
-    "model": "gdm_wnc_large",
-    "unique_key": "MONITORING_LPA01_20261127T12Z",
-    "filename": "MONITORING_LPA01_20261127_12Z_gdm_wnc_large.png",
-    "alt_filename": "MONITORING_LPA01_20261127_12Z_gdm_wnc_large.png",
-    "is_monitoring": true,
-    "region": "WEST OF PALAU",
-    "basin": "WP",
-    "timestamp": "2026-11-27T21:06:17.913756+00:00"
-  },
-  {
-    "storm_id": "MONITORING_LPA01",
-    "atcf_id": "LPA01",
-    "init_date": "20261127",
     "cycle": "18Z",
     "model": "gdm_wnc_large",
     "unique_key": "MONITORING_LPA01_20261127T18Z",
@@ -236,5 +222,33 @@
     "region": "SULU / CELEBES SEA",
     "basin": "WP",
     "timestamp": "2026-11-29T13:38:30.511000+00:00"
+  },
+  {
+    "storm_id": "MONITORING_LPA01",
+    "atcf_id": "LPA01",
+    "init_date": "20261129",
+    "cycle": "12Z",
+    "model": "gdm_wncv3",
+    "unique_key": "MONITORING_LPA01_20261129T12Z",
+    "filename": "MONITORING_LPA01_20261129_12Z_gdm_wncv3.png",
+    "alt_filename": "MONITORING_LPA01_20261129_12Z_gdm_wncv3.png",
+    "is_monitoring": true,
+    "region": "WEST OF PALAU",
+    "basin": "WP",
+    "timestamp": "2026-11-29T20:26:27.866614+00:00"
+  },
+  {
+    "storm_id": "MONITORING_LPA01",
+    "atcf_id": "LPA01",
+    "init_date": "20261129",
+    "cycle": "12Z",
+    "model": "gdm_wnc_large",
+    "unique_key": "MONITORING_LPA01_20261129T12Z",
+    "filename": "MONITORING_LPA01_20261129_12Z_gdm_wnc_large.png",
+    "alt_filename": "MONITORING_LPA01_20261129_12Z_gdm_wnc_large.png",
+    "is_monitoring": true,
+    "region": "WEST OF PALAU",
+    "basin": "WP",
+    "timestamp": "2026-11-29T20:26:30.046381+00:00"
   }
 ]
