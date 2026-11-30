@@ -1,14 +1,10 @@
 import os
 import json
+import math
 import requests
 import datetime
 from dateutil import parser
 import re
-import hmac
-import hashlib
-import time
-import secrets
-import subprocess
 import warnings
 
 warnings.filterwarnings("ignore", category=UserWarning)
@@ -18,6 +14,7 @@ matplotlib.use("Agg")
 import matplotlib.pyplot as plt
 import matplotlib.image as mpimg
 import matplotlib.patches as patches
+import matplotlib.patheffects as patheffects
 from matplotlib.patches import FancyBboxPatch
 import cartopy.crs as ccrs
 import cartopy.feature as cfeature
@@ -26,27 +23,50 @@ from shapely.geometry import shape, box, Point, Polygon, MultiPolygon
 from shapely.validation import make_valid
 from shapely.ops import unary_union
 
-GEOJSON_PATH = "public/data/ph_provinces.json"
-OUTPUT_PATH = "public/facebook_alert_post.png"
+SCRIPT_DIR = os.path.dirname(os.path.abspath(__file__))
+PROJECT_ROOT = os.path.dirname(SCRIPT_DIR)
+BASE_DIR = PROJECT_ROOT if os.path.exists(os.path.join(PROJECT_ROOT, "public")) else os.getcwd()
+
+GEOJSON_PATH = os.path.join(BASE_DIR, "public", "data", "ph_provinces.json")
+MUNI_GEOJSON_PATH = os.path.join(BASE_DIR, "public", "data", "ph_municipalities.json")
+OUTPUT_PATH = os.path.join(BASE_DIR, "public", "facebook_alert_post.png")
+CACHE_PATH = os.path.join(BASE_DIR, "public", "data", "cap_alerts.json")
 LOGO_PATHS = [
-    os.path.join(os.getcwd(), "public", "images", "logo.png"),
-    os.path.join(os.getcwd(), "public", "logo512.png"),
-    os.path.join(os.getcwd(), "public", "logo192.png")
+    os.path.join(BASE_DIR, "public", "images", "logo.png"),
+    os.path.join(BASE_DIR, "public", "logo512.png"),
+    os.path.join(BASE_DIR, "public", "logo192.png")
 ]
 
-# Regional Definitions with Exact 16:9 Aspect Ratio Extents (matching ai_precip_outlook.py)
+PANAHON_BASE_URL = "https://www.panahon.gov.ph"
+PANAHON_CAP_ALERTS_URL = f"{PANAHON_BASE_URL}/api/v1/cap-alerts"
+PANAHON_FALLBACK_TOKEN = "9dX46LyxCTqXdl1fbgp0D23VErJHc7KGorDP05kh"
+PANAHON_USER_AGENT = (
+    "Mozilla/5.0 (Linux; Android 14; SM-A556B) "
+    "AppleWebKit/537.36 (KHTML, like Gecko) "
+    "Chrome/158.0.0.0 Mobile Safari/537.36"
+)
+
+# Regional Canvas & Map Extent Definitions
+# Luzon uses a 4:5 portrait canvas to fit its vertical landmass cleanly without wide ocean margins;
+# Visayas and Mindanao use a 16:9 widescreen canvas.
 BROADCAST_REGIONS = {
     "luzon": {
         "title": "LUZON",
-        "extent": [114.46, 127.94, 12.0, 19.3],
+        "figsize": (10.8, 13.5),
+        "header_h": 0.145,
+        "extent": [117.65, 125.05, 11.30, 19.10],
     },
     "visayas": {
         "title": "VISAYAS",
-        "extent": [120.08, 127.32, 9.0, 13.0],
+        "figsize": (16, 9),
+        "header_h": 0.12,
+        "extent": [119.20, 127.98, 8.70, 13.05],
     },
     "mindanao": {
         "title": "MINDANAO",
-        "extent": [120.02, 128.98, 5.2, 10.2],
+        "figsize": (13.0, 10.5),
+        "header_h": 0.135,
+        "extent": [117.98, 127.05, 4.38, 10.72],
     }
 }
 
@@ -77,14 +97,30 @@ def normalize_provinces(provinces_data):
         return [v for k, v in provinces_data.items() if isinstance(v, dict)]
     return []
 
+def _normalize_weather_system_name(name):
+    cleaned = re.sub(r'\s+', ' ', str(name or '')).strip()
+    if not cleaned or cleaned.lower() in ['none', 'null', 'undefined']:
+        return None
+    if cleaned.lower() == 'shearline':
+        return 'Shear Line'
+    return cleaned
+
 def extract_weather_system(alert):
     if not alert or not isinstance(alert, dict):
         return "Localized Convective Activity"
 
-    # 1. Direct field provided by PAGASA PANaHON API
+    # 1. Direct field provided by PAGASA PANaHON API (may be comma/slash-separated)
     ws = alert.get('weather_systems')
-    if ws and isinstance(ws, str) and ws.strip() and ws.strip().lower() not in ['none', 'null', 'undefined']:
-        return ws.strip()
+    if ws and isinstance(ws, str):
+        parts = []
+        seen = set()
+        for raw_part in re.split(r'\s*[,/]\s*', ws):
+            norm = _normalize_weather_system_name(raw_part)
+            if norm and norm.lower() not in seen:
+                seen.add(norm.lower())
+                parts.append(norm)
+        if parts:
+            return " & ".join(parts)
 
     # 2. Extract from message text or headline
     msg = str(alert.get('message', ''))
@@ -148,67 +184,97 @@ def extract_weather_system(alert):
 
     return "Localized Convective Activity"
 
-def extract_cookies(res, existing=None):
-    cookie_map = dict(existing) if existing else {}
-    set_cookies = res.raw.headers.getlist('Set-Cookie') if hasattr(res, 'raw') and hasattr(res.raw, 'headers') and hasattr(res.raw.headers, 'getlist') else []
-    if not set_cookies and 'set-cookie' in res.headers:
-        raw_header = res.headers.get('set-cookie', '')
-        for m in re.finditer(r'(?:^|,\s*)([a-zA-Z0-9_\-]+)=([^;]+?)(?=;|,|\s*$)', raw_header):
-            name, val = m.group(1).strip(), m.group(2).strip()
-            if name.lower() not in ['expires', 'path', 'domain', 'samesite', 'max-age', 'secure', 'httponly']:
-                cookie_map[name] = f"{name}={val}"
-    else:
-        for sc in set_cookies:
-            part = sc.split(';')[0].strip()
-            eq_idx = part.find('=')
-            if eq_idx > 0:
-                name = part[:eq_idx].strip()
-                cookie_map[name] = part
-    return cookie_map
+def _extract_csrf_token(html):
+    for pattern in (
+        r'<meta[^>]+name=["\']csrf-token["\'][^>]+content=["\']([^"\']+)["\']',
+        r'<meta[^>]+content=["\']([^"\']+)["\'][^>]+name=["\']csrf-token["\']',
+    ):
+        m = re.search(pattern, html, re.IGNORECASE)
+        if m and m.group(1).strip():
+            return m.group(1).strip()
+    return None
 
-def get_signed_headers(api_sig_secret, csrf_token, cookie_header, pathname, base_url):
-    ts = str(int(time.time()))
-    nonce = secrets.token_hex(16)
-    string_to_sign = f"GET\n{pathname}\n{ts}\n{nonce}".encode("utf-8")
-    sig = hmac.new(api_sig_secret.encode("utf-8"), string_to_sign, hashlib.sha256).hexdigest()
-    return {
-        "User-Agent": "Mozilla/5.0 (Windows NT 10.0; Win64; x64) AppleWebKit/537.36 (KHTML, like Gecko) Chrome/120.0.0.0 Safari/537.36",
-        "Accept": "*/*",
+def fetch_panahon_alerts_direct():
+    """Fetch live CAP alerts directly from the www.panahon.gov.ph API."""
+    session = requests.Session()
+    candidate_tokens = []
+
+    home_headers = {
+        "User-Agent": PANAHON_USER_AGENT,
+        "Accept": "text/html,application/xhtml+xml,application/xml;q=0.9,*/*;q=0.8",
         "Accept-Language": "en-US,en;q=0.9,fil;q=0.8",
-        "X-Requested-With": "XMLHttpRequest",
-        "Referer": f"{base_url}/",
-        "Origin": base_url,
-        "Cookie": cookie_header,
-        "X-CSRF-TOKEN": csrf_token,
-        "X-Ts": ts,
-        "X-Nonce": nonce,
-        "X-Sig": sig,
+        "sec-ch-ua": '"Chromium";v="158", "Not.A/Brand";v="24", "Google Chrome";v="158"',
+        "sec-ch-ua-mobile": "?1",
+        "sec-ch-ua-platform": '"Android"',
     }
+
+    try:
+        home_res = session.get(f"{PANAHON_BASE_URL}/", headers=home_headers, timeout=15)
+        if home_res.ok:
+            csrf_token = _extract_csrf_token(home_res.text)
+            if csrf_token:
+                candidate_tokens.append(csrf_token)
+    except Exception:
+        pass
+
+    if PANAHON_FALLBACK_TOKEN not in candidate_tokens:
+        candidate_tokens.append(PANAHON_FALLBACK_TOKEN)
+
+    api_headers = {
+        "sec-ch-ua-platform": '"Android"',
+        "Referer": f"{PANAHON_BASE_URL}/",
+        "X-Requested-With": "XMLHttpRequest",
+        "User-Agent": PANAHON_USER_AGENT,
+        "Accept": "*/*",
+        "sec-ch-ua": '"Chromium";v="158", "Not.A/Brand";v="24", "Google Chrome";v="158"',
+        "sec-ch-ua-mobile": "?1",
+    }
+
+    last_err = None
+    for token in candidate_tokens:
+        try:
+            res = session.get(
+                PANAHON_CAP_ALERTS_URL,
+                params={"token": token},
+                headers=api_headers,
+                timeout=20,
+            )
+            if not res.ok:
+                last_err = f"HTTP {res.status_code}"
+                continue
+            content_type = res.headers.get("content-type", "").lower()
+            if "json" not in content_type:
+                last_err = f"Unexpected content-type: {content_type or 'unknown'}"
+                continue
+            payload = res.json()
+            if (
+                isinstance(payload, dict)
+                and payload.get("success") is not False
+                and isinstance(payload.get("data"), dict)
+                and isinstance(payload["data"].get("alert_data"), list)
+            ):
+                return payload
+            last_err = "Invalid JSON payload structure from Panahon API"
+        except Exception as e:
+            last_err = e
+
+    raise RuntimeError(f"Panahon API request failed ({last_err})")
 
 def get_alerts():
     data = None
     last_error = None
+    fetched_live = False
 
-    # 1. Primary: Fetch directly from live PANaHON portal (panahon.gov.ph)
+    # 1. Primary: Fetch directly from live PANaHON portal (www.panahon.gov.ph)
     try:
-        js_script = os.path.join(os.path.dirname(__file__), "fetch_panahon_alerts.js")
-        if os.path.exists(js_script):
-            res = subprocess.run(
-                ["node", js_script],
-                capture_output=True,
-                text=True,
-                timeout=25
-            )
-            if res.returncode == 0 and res.stdout.strip():
-                data = json.loads(res.stdout)
-                print("Successfully fetched live alerts directly from PAGASA PANaHON.")
-            else:
-                last_error = res.stderr.strip() or f"Process returned code {res.returncode}"
+        data = fetch_panahon_alerts_direct()
+        fetched_live = True
+        print("Successfully fetched live alerts directly from PAGASA PANaHON.")
     except Exception as e:
         last_error = e
 
     # 2. Secondary fallback: GarbinWx
-    if not data or not isinstance(data.get("data"), dict) or not data["data"].get("alert_data"):
+    if not fetched_live:
         garbin_url = "https://data.garbinwx.org/api/cap-alerts.json"
         try:
             print(f"Notice: Falling back to GarbinWx ({last_error})...")
@@ -221,7 +287,10 @@ def get_alerts():
                 timeout=12
             )
             if res.ok:
-                data = res.json()
+                payload = res.json()
+                if isinstance(payload, dict) and isinstance(payload.get("data"), dict) and isinstance(payload["data"].get("alert_data"), list):
+                    data = payload
+                    fetched_live = True
         except Exception as e:
             last_error = e
 
@@ -237,19 +306,19 @@ def get_alerts():
         ]
 
     # Cache freshly fetched alerts to public/data/cap_alerts.json
-    if data and data.get("data", {}).get("alert_data"):
+    if fetched_live and data and data.get("data", {}).get("alert_data"):
         try:
-            os.makedirs("public/data", exist_ok=True)
-            with open("public/data/cap_alerts.json", "w", encoding="utf-8") as cf:
+            os.makedirs(os.path.dirname(CACHE_PATH), exist_ok=True)
+            with open(CACHE_PATH, "w", encoding="utf-8") as cf:
                 json.dump(data, cf, ensure_ascii=False, indent=2)
         except Exception:
             pass
 
     # 3. Tertiary fallback: Local cached cap_alerts.json
-    if not data or not data.get("data", {}).get("alert_data"):
+    if not fetched_live:
         print(f"Warning: Failed to fetch live alerts ({last_error}). Falling back to cached cap_alerts.json if available.")
-        if os.path.exists("public/data/cap_alerts.json"):
-            with open("public/data/cap_alerts.json", "r", encoding="utf-8") as f:
+        if os.path.exists(CACHE_PATH):
+            with open(CACHE_PATH, "r", encoding="utf-8") as f:
                 data = json.load(f)
         else:
             data = {"data": {"alert_data": []}}
@@ -321,6 +390,47 @@ def get_alerts():
         
     return filtered_alerts
 
+def _pair_to_lon_lat(pair):
+    """Normalize a [lat, lon] or [lon, lat] coordinate pair into (lon, lat)."""
+    if not isinstance(pair, (list, tuple)) or len(pair) < 2:
+        return None
+    try:
+        v1 = float(pair[0])
+        v2 = float(pair[1])
+    except (TypeError, ValueError):
+        return None
+    if not (math.isfinite(v1) and math.isfinite(v2)):
+        return None
+    # Reject projected coordinates (e.g. UTM meters)
+    if abs(v1) > 180.0 or abs(v2) > 180.0:
+        return None
+
+    # Auto-detect [lon, lat] vs [lat, lon] (Philippines: lon ~110..130, lat ~4..23)
+    if abs(v1) > 50.0 and abs(v2) <= 50.0:
+        lon, lat = v1, v2
+    elif abs(v1) <= 50.0 and abs(v2) > 50.0:
+        lon, lat = v2, v1
+    elif abs(v1) > 90.0 and abs(v2) <= 90.0:
+        lon, lat = v1, v2
+    elif abs(v1) <= 90.0 and abs(v2) > 90.0:
+        lon, lat = v2, v1
+    else:
+        lon, lat = v2, v1
+
+    if not (-180.0 <= lon <= 180.0 and -90.0 <= lat <= 90.0):
+        return None
+    return (lon, lat)
+
+def _ring_to_lon_lat(ring):
+    if not isinstance(ring, (list, tuple)):
+        return []
+    pts = []
+    for p in ring:
+        pt = _pair_to_lon_lat(p)
+        if pt is not None:
+            pts.append(pt)
+    return pts
+
 def polygon_str_to_shapely(poly_str):
     if not poly_str or not isinstance(poly_str, str): return None
     try:
@@ -328,10 +438,12 @@ def polygon_str_to_shapely(poly_str):
         ring = []
         for p in parts:
             if ',' in p:
-                lat_str, lon_str = p.split(',')
-                ring.append((float(lon_str), float(lat_str)))
+                lat_str, lon_str = p.split(',', 1)
+                lon, lat = float(lon_str), float(lat_str)
+                if math.isfinite(lon) and math.isfinite(lat) and -180.0 <= lon <= 180.0 and -90.0 <= lat <= 90.0:
+                    ring.append((lon, lat))
         if len(ring) >= 3:
-            return Polygon(ring)
+            return make_valid(Polygon(ring))
     except Exception:
         pass
     return None
@@ -350,31 +462,23 @@ def shape_str_to_shapely(shape_str):
 
         depth = get_depth(coords_data)
 
-        # Depth 2: [[lat, lon], [lat, lon], ...] -> Single Ring
+        # Depth 2: [[lat, lon], ...] or [[lon, lat], ...] -> Single Ring
         if depth == 2:
-            pts = [(p[1], p[0]) for p in coords_data if len(p) >= 2]
+            pts = _ring_to_lon_lat(coords_data)
             if len(pts) >= 3:
                 return make_valid(Polygon(pts))
 
         # Depth 3: [[[lat, lon], ...], [interior ring...]] -> Polygon with rings
         elif depth == 3:
-            rings = []
-            for ring in coords_data:
-                pts = [(p[1], p[0]) for p in ring if len(p) >= 2]
-                if len(pts) >= 3:
-                    rings.append(pts)
+            rings = [pts for ring in coords_data if len(pts := _ring_to_lon_lat(ring)) >= 3]
             if rings:
                 return make_valid(Polygon(rings[0], rings[1:]))
 
-        # Depth 4: [[[[lat, lon], ...]]]] -> MultiPolygon
+        # Depth 4: [[[[lat, lon], ...]]] -> MultiPolygon
         elif depth == 4:
             polys = []
             for poly_rings in coords_data:
-                rings = []
-                for ring in poly_rings:
-                    pts = [(p[1], p[0]) for p in ring if len(p) >= 2]
-                    if len(pts) >= 3:
-                        rings.append(pts)
+                rings = [pts for ring in poly_rings if len(pts := _ring_to_lon_lat(ring)) >= 3]
                 if rings:
                     polys.append(Polygon(rings[0], rings[1:]))
             if len(polys) == 1:
@@ -444,6 +548,7 @@ def load_regional_geometries():
 
     return {
         "all": all_provs,
+        "land": unary_union(all_provs) if all_provs else None,
         "luzon_main": luzon_main_geoms,
         "palawan": palawan_geoms,
         "batanes_babuyan": batanes_babuyan_geoms,
@@ -454,43 +559,134 @@ def load_regional_geometries():
 
 def get_ph_lakes():
     """
-    Extracts the exact geometry of Laguna de Bay and Taal Lake directly from ph_provinces.json
-    so inland water bodies match the surrounding province boundaries with 100% precision
-    and are never covered by rainfall alert colors.
+    Loads all major Philippine inland lakes (Laguna de Bay, Taal Lake, Naujan Lake,
+    Bato Lake, Buhi Lake, Lake Lanao, Lake Mainit, Lake Buluan, Danao Lake, etc.)
+    from ph_municipalities.json Waterbody features, falling back to enclosed
+    laguna/taal province-boundary cutouts if ph_municipalities.json is unavailable.
     """
+    lake_geoms = []
+    if os.path.exists(MUNI_GEOJSON_PATH):
+        try:
+            with open(MUNI_GEOJSON_PATH, "r", encoding="utf-8") as f:
+                muni_data = json.load(f)
+            for feat in muni_data.get("features", []):
+                props = feat.get("properties") or {}
+                if (props.get("ENGTYPE_2") == "Waterbody" or props.get("TYPE_2") == "Waterbody") and feat.get("geometry"):
+                    lake_geoms.append(make_valid(shape(feat["geometry"])))
+        except Exception as e:
+            print(f"Notice loading Waterbody lakes from ph_municipalities.json: {e}")
+
+    if lake_geoms:
+        return unary_union(lake_geoms)
+
+    # Fallback: extract enclosed Laguna de Bay and Taal Lake holes from ph_provinces.json
     try:
         with open(GEOJSON_PATH, "r", encoding="utf-8") as f:
             geo_data = json.load(f)
 
-        target_provs = ['Batangas', 'Cavite', 'Laguna', 'Rizal', 'Metropolitan Manila', 'Quezon', 'Bulacan']
-        calabarzon_geoms = []
-        for f in geo_data.get("features", []):
-            pname = f.get("properties", {}).get("NAME_1") or f.get("properties", {}).get("PROVINCE")
-            if pname in target_provs:
-                calabarzon_geoms.append(make_valid(shape(f["geometry"])))
-
-        if not calabarzon_geoms:
+        all_geoms = [make_valid(shape(feat["geometry"])) for feat in geo_data.get("features", []) if feat.get("geometry")]
+        if not all_geoms:
             return None
 
-        u_calabarzon = unary_union(calabarzon_geoms)
-
-        bay_box = box(121.0, 14.15, 121.5, 14.55)
-        taal_box = box(120.9, 13.90, 121.1, 14.10)
-
-        laguna_de_bay = bay_box.difference(u_calabarzon)
-        taal_lake = taal_box.difference(u_calabarzon)
-
-        lakes = []
-        if not laguna_de_bay.is_empty:
-            lakes.append(laguna_de_bay)
-        if not taal_lake.is_empty:
-            lakes.append(taal_lake)
-
-        if lakes:
-            return unary_union(lakes)
+        u_all = unary_union(all_geoms)
+        polys = [u_all] if u_all.geom_type == "Polygon" else (list(u_all.geoms) if u_all.geom_type == "MultiPolygon" else [])
+        holes = [Polygon(ring) for poly in polys for ring in poly.interiors if Polygon(ring).area > 0.0005]
+        if holes:
+            return unary_union(holes)
     except Exception as e:
         print(f"Notice loading inland lakes: {e}")
-        return None
+    return None
+
+def _plot_alert_geometries(ax, shapes_list, u_lakes, linewidth=0.75):
+    """Render alert geometries on a GeoAxes with inland lakes subtracted."""
+    for s in sorted(shapes_list, key=lambda x: x['priority']):
+        geom = s['geometry']
+        if u_lakes and not u_lakes.is_empty:
+            try:
+                diff_geom = geom.difference(u_lakes)
+                if not diff_geom.is_empty:
+                    geom = diff_geom
+            except Exception:
+                pass
+        ax.add_geometries(
+            [geom],
+            crs=ccrs.PlateCarree(),
+            facecolor=s['color'],
+            edgecolor='#ffffff',
+            linewidth=linewidth,
+            alpha=0.92,
+            zorder=5,
+        )
+
+def _render_inset_box(fig, rect, title, pill_w, title_fs, extent, border_geoms, inset_alerts, u_lakes):
+    """Render a framed Palawan or Batanes & Babuyan inset mini-map."""
+    inset_bg = FancyBboxPatch(
+        (rect[0] - 0.004, rect[1] - 0.004),
+        rect[2] + 0.008,
+        rect[3] + 0.008,
+        boxstyle='round,pad=0.004,rounding_size=0.012',
+        transform=fig.transFigure,
+        facecolor='#162533',
+        edgecolor='#38bdf8',
+        lw=1.5,
+        zorder=30,
+    )
+    fig.patches.append(inset_bg)
+
+    title_pill = FancyBboxPatch(
+        (rect[0] + 0.010, rect[1] + rect[3] - 0.036),
+        pill_w,
+        0.027,
+        boxstyle='round,pad=0.0,rounding_size=0.007',
+        transform=fig.transFigure,
+        facecolor='#0369a1',
+        edgecolor='none',
+        zorder=32,
+    )
+    fig.patches.append(title_pill)
+    fig.text(
+        rect[0] + 0.010 + pill_w / 2,
+        rect[1] + rect[3] - 0.0225,
+        title,
+        fontsize=title_fs,
+        fontweight='heavy',
+        color='#ffffff',
+        ha='center',
+        va='center',
+        zorder=33,
+    )
+
+    ax_in = fig.add_axes(rect, projection=ccrs.PlateCarree(), zorder=31)
+    ax_in.set_extent(extent, crs=ccrs.PlateCarree())
+    ax_in.set_aspect('auto')
+    ax_in.set_facecolor('#162533')
+    for spine in ax_in.spines.values():
+        spine.set_visible(False)
+    ax_in.add_feature(cfeature.OCEAN, facecolor='#162533', zorder=0)
+    if border_geoms:
+        ax_in.add_geometries(
+            border_geoms,
+            crs=ccrs.PlateCarree(),
+            facecolor='#25342a',
+            edgecolor='#475569',
+            linewidth=0.8,
+            alpha=0.85,
+            zorder=3,
+        )
+        ax_in.add_geometries(
+            border_geoms,
+            crs=ccrs.PlateCarree(),
+            facecolor='none',
+            edgecolor='#0f172a',
+            linewidth=1.1,
+            zorder=4,
+        )
+    else:
+        ax_in.add_feature(cfeature.LAND, facecolor='#25342a', zorder=1)
+        ax_in.add_feature(cfeature.COASTLINE, linewidth=1.2, edgecolor='#0f172a', zorder=4)
+    _plot_alert_geometries(ax_in, inset_alerts, u_lakes, linewidth=0.7)
+    if u_lakes and not u_lakes.is_empty:
+        ax_in.add_geometries([u_lakes], crs=ccrs.PlateCarree(), facecolor='#162533', edgecolor='#0f172a', linewidth=0.8, zorder=6)
 
 def main():
     print("Loading geographic data...")
@@ -500,6 +696,12 @@ def main():
         
     geoms_dict = load_regional_geometries()
     u_lakes = get_ph_lakes()
+    u_land = geoms_dict.get("land")
+    if u_land is not None and u_lakes is not None and not u_lakes.is_empty:
+        try:
+            u_land = u_land.difference(u_lakes)
+        except Exception:
+            pass
     
     print("Fetching alerts...")
     alerts = get_alerts()
@@ -627,10 +829,10 @@ def main():
         region_info = BROADCAST_REGIONS[region_key]
         target_alerts = [s for s in alert_shapes if s.get('island_group') == target_group]
 
-        # Extract distinct alerts that affect this target region
+        # Extract distinct alerts that affect this target region (highest severity first)
         group_alerts = []
         seen_alert_ids = set()
-        for s in target_alerts:
+        for s in sorted(target_alerts, key=lambda x: x['priority'], reverse=True):
             alt = s.get('alert')
             if alt:
                 aid = alt.get('identifier') or alt.get('headline')
@@ -640,12 +842,16 @@ def main():
         if not group_alerts and alerts:
             group_alerts = [alerts[0]]
 
-        # Determine weather system(s) for this region
+        # Determine weather system(s) for this region without duplicate entries
         systems = []
+        seen_systems = set()
         for alt in group_alerts:
             ws = extract_weather_system(alt)
-            if ws and ws not in systems:
-                systems.append(ws)
+            for item in ws.split(" & "):
+                clean_item = item.strip()
+                if clean_item and clean_item.lower() not in seen_systems:
+                    seen_systems.add(clean_item.lower())
+                    systems.append(clean_item)
         region_weather_system = " & ".join(systems) if systems else "Localized Convective Activity"
 
         # Determine advisory title and issue time for this region
@@ -667,149 +873,90 @@ def main():
             issued_time_str = datetime.datetime.now(pst).strftime("%I:%M %p, %d %B %Y (%A)")
             short_time = datetime.datetime.now(pst).strftime("%I:%M %p")
 
-        # 16:9 Widescreen TV Broadcast Canvas
-        fig = plt.figure(figsize=(16, 9), dpi=200)
+        # Canvas & Main Map Axis (placed strictly below the top header banner)
+        figsize = region_info["figsize"]
+        header_h = region_info["header_h"]
+        fig = plt.figure(figsize=figsize, dpi=200)
         fig.patch.set_facecolor(COLORS['bg'])
 
-        # Main map axis
-        ax = fig.add_axes([0, 0, 1, 1], projection=ccrs.PlateCarree())
+        ax = fig.add_axes([0, 0, 1, 1.0 - header_h], projection=ccrs.PlateCarree())
         ax.set_extent(region_info["extent"], crs=ccrs.PlateCarree())
+        ax.set_facecolor('#162533')
+        for spine in ax.spines.values():
+            spine.set_visible(False)
 
         # Deep Navy Ocean & Dark Slate-Olive Land (matching ai_precip_outlook.py)
         ax.add_feature(cfeature.OCEAN, facecolor='#162533', zorder=0)
-        ax.add_feature(cfeature.LAND, facecolor='#25342a', zorder=1)
+        if u_land is not None and not u_land.is_empty:
+            ax.add_geometries([u_land], crs=ccrs.PlateCarree(), facecolor='#25342a', edgecolor='none', zorder=1)
+        else:
+            ax.add_feature(cfeature.LAND, facecolor='#25342a', zorder=1)
 
         # Base province boundaries & coastlines
         if "all" in geoms_dict:
             ax.add_geometries(geoms_dict["all"], crs=ccrs.PlateCarree(), facecolor='none', edgecolor='#475569', linewidth=0.8, alpha=0.85, zorder=3)
-        ax.add_feature(cfeature.COASTLINE, linewidth=1.3, edgecolor='#0f172a', zorder=4)
+        if u_land is not None and not u_land.is_empty:
+            ax.add_geometries([u_land], crs=ccrs.PlateCarree(), facecolor='none', edgecolor='#0f172a', linewidth=1.2, zorder=4)
+        else:
+            ax.add_feature(cfeature.COASTLINE, linewidth=1.3, edgecolor='#0f172a', zorder=4)
 
-        # Plot alert shapes (with lakes subtracted so water bodies like Taal and Laguna de Bay are not colored)
-        for s in sorted(target_alerts, key=lambda x: x['priority']):
-            geom = s['geometry']
-            if u_lakes and not u_lakes.is_empty:
-                try:
-                    diff_geom = geom.difference(u_lakes)
-                    if not diff_geom.is_empty:
-                        geom = diff_geom
-                except Exception:
-                    pass
-            ax.add_geometries([geom], crs=ccrs.PlateCarree(), facecolor=s['color'], edgecolor='#ffffff', linewidth=0.75, alpha=0.92, zorder=5)
+        # Plot alert shapes (with lakes subtracted so inland water bodies are not colored)
+        _plot_alert_geometries(ax, target_alerts, u_lakes, linewidth=0.75)
 
-        # Re-draw and outline lakes in exact Ocean color on top of alerts (zorder=6 & 7)
+        # Paint inland lakes as clean ocean water above alerts and borders (matching ai_precip_outlook.py)
         if u_lakes and not u_lakes.is_empty:
-            ax.add_geometries([u_lakes], crs=ccrs.PlateCarree(), facecolor='#162533', edgecolor='#0f172a', linewidth=1.2, zorder=6)
-            ax.add_geometries([u_lakes], crs=ccrs.PlateCarree(), facecolor='none', edgecolor='#475569', linewidth=0.8, zorder=7)
+            ax.add_geometries([u_lakes], crs=ccrs.PlateCarree(), facecolor='#162533', edgecolor='#0f172a', linewidth=0.95, zorder=6)
 
-        # ── Dedicated Inset Mini-Maps on Luzon View (Only if Active Advisories) ──
+        # ── Dedicated Inset Mini-Maps on Luzon View (Always Shown, matching ai_precip_outlook.py) ──
         if region_key == "luzon":
-            pal_bbox = box(116.6, 8.2, 120.5, 12.5)
             u_palawan = unary_union(geoms_dict["palawan"]) if geoms_dict.get("palawan") else None
             palawan_alerts = [
                 s for s in target_alerts
                 if (s.get('province', '').lower() == 'palawan') or
-                   (u_palawan and s['geometry'].intersects(u_palawan)) or
-                   (s['geometry'].intersects(pal_bbox))
+                   (u_palawan and s['geometry'].intersects(u_palawan))
             ]
 
-            bb_bbox = box(120.9, 18.7, 122.6, 21.2)
             u_bb = unary_union(geoms_dict["batanes_babuyan"]) if geoms_dict.get("batanes_babuyan") else None
             bb_alerts = [
                 s for s in target_alerts
                 if (s.get('province', '').lower() == 'batanes') or
-                   (u_bb and s['geometry'].intersects(u_bb)) or
-                   (s['geometry'].intersects(bb_bbox))
+                   (u_bb and s['geometry'].intersects(u_bb))
             ]
 
-            # 1. Palawan Inset (Bottom-Left - Only if active alert in Palawan)
-            if palawan_alerts:
-                inset_pal_rect = [0.03, 0.05, 0.27, 0.48]
-                inset_pal_bg = FancyBboxPatch((inset_pal_rect[0]-0.005, inset_pal_rect[1]-0.005), inset_pal_rect[2]+0.01, inset_pal_rect[3]+0.01,
-                                              boxstyle='round,pad=0.005,rounding_size=0.012', transform=fig.transFigure,
-                                              facecolor='#0b131a', edgecolor='#38bdf8', lw=1.5, zorder=30)
-                fig.patches.append(inset_pal_bg)
+            # 1. Palawan Inset (Bottom-Left)
+            _render_inset_box(
+                fig,
+                rect=[0.025, 0.025, 0.245, 0.285],
+                title='PALAWAN',
+                pill_w=0.115,
+                title_fs=9.5,
+                extent=[116.70, 120.40, 7.50, 12.88],
+                border_geoms=geoms_dict.get("palawan"),
+                inset_alerts=palawan_alerts,
+                u_lakes=u_lakes,
+            )
 
-                palawan_title_pill = FancyBboxPatch((inset_pal_rect[0] + 0.01, inset_pal_rect[1] + inset_pal_rect[3] - 0.045), 0.12, 0.035,
-                                                    boxstyle='round,pad=0.005,rounding_size=0.008', transform=fig.transFigure,
-                                                    facecolor='#0369a1', edgecolor='none', zorder=32)
-                fig.patches.append(palawan_title_pill)
-                fig.text(inset_pal_rect[0] + 0.07, inset_pal_rect[1] + inset_pal_rect[3] - 0.028, 'PALAWAN',
-                         fontsize=11, fontweight='heavy', color='#ffffff', ha='center', va='center', zorder=33)
-
-                ax_pal = fig.add_axes(inset_pal_rect, projection=ccrs.PlateCarree(), zorder=31)
-                ax_pal.set_extent([116.6, 120.5, 8.2, 12.5], crs=ccrs.PlateCarree())
-                ax_pal.add_feature(cfeature.OCEAN, facecolor='#162533', zorder=0)
-                ax_pal.add_feature(cfeature.LAND, facecolor='#25342a', zorder=1)
-                if "palawan" in geoms_dict:
-                    ax_pal.add_geometries(geoms_dict["palawan"], crs=ccrs.PlateCarree(), facecolor='none', edgecolor='#475569', linewidth=0.8, alpha=0.85, zorder=3)
-                ax_pal.add_feature(cfeature.COASTLINE, linewidth=1.2, edgecolor='#0f172a', zorder=4)
-
-                for s in sorted(palawan_alerts, key=lambda x: x['priority']):
-                    geom = s['geometry']
-                    if u_lakes and not u_lakes.is_empty:
-                        try:
-                            diff_geom = geom.difference(u_lakes)
-                            if not diff_geom.is_empty:
-                                geom = diff_geom
-                        except Exception:
-                            pass
-                    ax_pal.add_geometries([geom], crs=ccrs.PlateCarree(), facecolor=s['color'], edgecolor='#ffffff', linewidth=0.7, alpha=0.92, zorder=5)
-
-            # 2. Batanes & Babuyan Inset (Upper-Right - Only if active alert in Batanes/Babuyan)
-            if bb_alerts:
-                inset_bb_rect = [0.70, 0.36, 0.27, 0.50]
-                inset_bb_bg = FancyBboxPatch((inset_bb_rect[0]-0.005, inset_bb_rect[1]-0.005), inset_bb_rect[2]+0.01, inset_bb_rect[3]+0.01,
-                                             boxstyle='round,pad=0.005,rounding_size=0.012', transform=fig.transFigure,
-                                             facecolor='#0b131a', edgecolor='#38bdf8', lw=1.5, zorder=30)
-                fig.patches.append(inset_bb_bg)
-
-                bb_title_pill = FancyBboxPatch((inset_bb_rect[0] + 0.01, inset_bb_rect[1] + inset_bb_rect[3] - 0.045), 0.22, 0.035,
-                                               boxstyle='round,pad=0.005,rounding_size=0.008', transform=fig.transFigure,
-                                               facecolor='#0369a1', edgecolor='none', zorder=32)
-                fig.patches.append(bb_title_pill)
-                fig.text(inset_bb_rect[0] + 0.12, inset_bb_rect[1] + inset_bb_rect[3] - 0.028, 'BATANES & BABUYAN',
-                         fontsize=10.5, fontweight='heavy', color='#ffffff', ha='center', va='center', zorder=33)
-
-                ax_bb = fig.add_axes(inset_bb_rect, projection=ccrs.PlateCarree(), zorder=31)
-                ax_bb.set_extent([120.9, 122.6, 18.7, 21.2], crs=ccrs.PlateCarree())
-                ax_bb.add_feature(cfeature.OCEAN, facecolor='#162533', zorder=0)
-                ax_bb.add_feature(cfeature.LAND, facecolor='#25342a', zorder=1)
-                if "batanes_babuyan" in geoms_dict:
-                    ax_bb.add_geometries(geoms_dict["batanes_babuyan"], crs=ccrs.PlateCarree(), facecolor='none', edgecolor='#475569', linewidth=0.8, alpha=0.85, zorder=3)
-                ax_bb.add_feature(cfeature.COASTLINE, linewidth=1.2, edgecolor='#0f172a', zorder=4)
-
-                for s in sorted(bb_alerts, key=lambda x: x['priority']):
-                    geom = s['geometry']
-                    if u_lakes and not u_lakes.is_empty:
-                        try:
-                            diff_geom = geom.difference(u_lakes)
-                            if not diff_geom.is_empty:
-                                geom = diff_geom
-                        except Exception:
-                            pass
-                    ax_bb.add_geometries([geom], crs=ccrs.PlateCarree(), facecolor=s['color'], edgecolor='#ffffff', linewidth=0.7, alpha=0.92, zorder=5)
+            # 2. Batanes & Babuyan Inset (Upper-Right)
+            _render_inset_box(
+                fig,
+                rect=[0.735, 0.510, 0.240, 0.300],
+                title='BATANES & BABUYAN',
+                pill_w=0.195,
+                title_fs=8.8,
+                extent=[120.71, 122.53, 18.60, 21.45],
+                border_geoms=geoms_dict.get("batanes_babuyan"),
+                inset_alerts=bb_alerts,
+                u_lakes=u_lakes,
+            )
 
         # ── Top Broadcast Header Banner ──────────────────────────────────────
-        header_bg = patches.Rectangle((0, 0.88), 1, 0.12, transform=fig.transFigure, facecolor='#0b131a', alpha=0.96, zorder=40)
+        header_y0 = 1.0 - header_h
+        header_bg = patches.Rectangle((0, header_y0), 1, header_h, transform=fig.transFigure, facecolor='#0b131a', alpha=0.97, zorder=40)
         fig.patches.append(header_bg)
+        header_divider = patches.Rectangle((0, header_y0), 1, 0.002, transform=fig.transFigure, facecolor='#1e293b', zorder=41)
+        fig.patches.append(header_divider)
 
-        # Title Banner Pill
-        title_pill = FancyBboxPatch((0.21, 0.932), 0.40, 0.052, boxstyle='round,pad=0.01,rounding_size=0.012',
-                                    transform=fig.transFigure, facecolor='#1e293b', edgecolor='#38bdf8', lw=1.2, zorder=41)
-        fig.patches.append(title_pill)
-        fig.text(0.41, 0.957, 'RAINFALL ADVISORY', fontsize=20, fontweight='heavy', color='#f8fafc', ha='center', va='center', zorder=42)
-
-        # Subtitle Blue Bar
         sub_title = f'{target_group.upper()} · {region_weather_system} · {short_time}'
-        pill_w = max(0.36, len(sub_title) * 0.0078)
-        pill_x = 0.41 - pill_w / 2
-        sub_pill = FancyBboxPatch((pill_x, 0.892), pill_w, 0.034, boxstyle='round,pad=0.01,rounding_size=0.01',
-                                  transform=fig.transFigure, facecolor='#0369a1', edgecolor='none', zorder=41)
-        fig.patches.append(sub_pill)
-        sub_font_size = 8.8 if len(sub_title) > 52 else (9.8 if len(sub_title) > 38 else 10.5)
-        fig.text(0.41, 0.908, sub_title, fontsize=sub_font_size, fontweight='bold', color='#ffffff', ha='center', va='center', zorder=42)
-
-        # ── Top Right Warning Level Legend Pills ─────────────────────────────
         legend_items = [
             ("EXPECTING", COLORS['expecting'], '#000000'),
             ("AFFECTING", COLORS['affecting'], '#000000'),
@@ -817,36 +964,159 @@ def main():
             ("ORANGE", COLORS['orange'], '#ffffff'),
             ("RED", COLORS['red'], '#ffffff'),
         ]
-        total_w = 0.34
-        pill_w = 0.063
-        spacing = 0.005
-        start_x = 0.63
-        y_pill = 0.935
-        h_pill = 0.035
-
-        for i, (l_name, l_color, l_tc) in enumerate(legend_items):
-            px = start_x + i * (pill_w + spacing)
-            lpill = FancyBboxPatch((px, y_pill), pill_w, h_pill, boxstyle='round,pad=0.003,rounding_size=0.006',
-                                   transform=fig.transFigure, facecolor=l_color, edgecolor='#ffffff', lw=0.9, zorder=42)
-            fig.patches.append(lpill)
-            fig.text(px + pill_w / 2, y_pill + h_pill / 2, l_name, fontsize=8.2, fontweight='heavy',
-                     color=l_tc, ha='center', va='center', zorder=43)
-
-        fig.text(start_x + total_w / 2, 0.902, 'PAGASA RAINFALL WARNING LEVELS', fontsize=8.8, fontweight='bold',
-                 color='#94a3b8', ha='center', va='center', zorder=42)
-
-        # ── User Brand Logo ──────────────────────────────────────────────────
         found_logo = next((p for p in LOGO_PATHS if os.path.exists(p)), None)
-        if found_logo:
-            try:
-                logo_img = mpimg.imread(found_logo)
-                logo_ax = fig.add_axes([0.02, 0.888, 0.08, 0.10], zorder=45)
-                logo_ax.imshow(logo_img)
-                logo_ax.axis('off')
-            except Exception:
-                fig.text(0.052, 0.936, 'PHIL\nWX', fontsize=12, fontweight='heavy', color='#38bdf8', ha='center', va='center', zorder=42)
+
+        if region_key == "luzon":
+            # Two-row header tailored for 4:5 portrait width (10.8" x 13.5")
+            if found_logo:
+                try:
+                    logo_img = mpimg.imread(found_logo)
+                    logo_ax = fig.add_axes([0.025, 0.908, 0.105, 0.078], zorder=45)
+                    logo_ax.imshow(logo_img)
+                    logo_ax.axis('off')
+                except Exception:
+                    fig.text(0.075, 0.947, 'PHIL\nWX', fontsize=12, fontweight='heavy', color='#38bdf8', ha='center', va='center', zorder=42)
+            else:
+                fig.text(0.075, 0.947, 'PHIL\nWX', fontsize=12, fontweight='heavy', color='#38bdf8', ha='center', va='center', zorder=42)
+
+            cx = 0.56
+            title_pill = FancyBboxPatch((cx - 0.39, 0.946), 0.78, 0.038, boxstyle='round,pad=0.0,rounding_size=0.010',
+                                        transform=fig.transFigure, facecolor='#1e293b', edgecolor='#38bdf8', lw=1.2, zorder=41)
+            fig.patches.append(title_pill)
+            fig.text(cx, 0.965, 'RAINFALL ADVISORY', fontsize=19, fontweight='heavy', color='#f8fafc', ha='center', va='center', zorder=42)
+
+            sub_pill_w = min(0.80, max(0.46, len(sub_title) * 0.0094 + 0.04))
+            sub_pill = FancyBboxPatch((cx - sub_pill_w / 2, 0.909), sub_pill_w, 0.029, boxstyle='round,pad=0.0,rounding_size=0.008',
+                                      transform=fig.transFigure, facecolor='#0369a1', edgecolor='none', zorder=41)
+            fig.patches.append(sub_pill)
+            sub_fs = 8.4 if len(sub_title) > 68 else (9.2 if len(sub_title) > 52 else 10.0)
+            fig.text(cx, 0.9235, sub_title, fontsize=sub_fs, fontweight='bold', color='#ffffff', ha='center', va='center', zorder=42)
+
+            # Row 2: Full-width Warning Level Legend bar
+            fig.text(0.03, 0.880, 'WARNING LEVELS', fontsize=8.5, fontweight='bold', color='#94a3b8', ha='left', va='center', zorder=42)
+            start_x = 0.215
+            lp_w = 0.142
+            spacing = 0.011
+            y_pill = 0.866
+            h_pill = 0.028
+            for i, (l_name, l_color, l_tc) in enumerate(legend_items):
+                px = start_x + i * (lp_w + spacing)
+                lpill = FancyBboxPatch((px, y_pill), lp_w, h_pill, boxstyle='round,pad=0.0,rounding_size=0.006',
+                                       transform=fig.transFigure, facecolor=l_color, edgecolor='#ffffff', lw=0.9, zorder=42)
+                fig.patches.append(lpill)
+                fig.text(px + lp_w / 2, y_pill + h_pill / 2, l_name, fontsize=8.5, fontweight='heavy',
+                         color=l_tc, ha='center', va='center', zorder=43)
         else:
-            fig.text(0.052, 0.936, 'PHIL\nWX', fontsize=12, fontweight='heavy', color='#38bdf8', ha='center', va='center', zorder=42)
+            # Landscape header (Visayas 16:9 and Mindanao ~5:4: Logo | Title/Subtitle | Legend)
+            is_compact_landscape = figsize[0] < 15.0
+            logo_rect = [0.015, 0.875, 0.085, 0.112] if is_compact_landscape else [0.015, 0.888, 0.08, 0.10]
+            if found_logo:
+                try:
+                    logo_img = mpimg.imread(found_logo)
+                    logo_ax = fig.add_axes(logo_rect, zorder=45)
+                    logo_ax.imshow(logo_img)
+                    logo_ax.axis('off')
+                except Exception:
+                    fig.text(0.055, 1.0 - header_h / 2, 'PHIL\nWX', fontsize=12, fontweight='heavy', color='#38bdf8', ha='center', va='center', zorder=42)
+            else:
+                fig.text(0.055, 1.0 - header_h / 2, 'PHIL\nWX', fontsize=12, fontweight='heavy', color='#38bdf8', ha='center', va='center', zorder=42)
+
+            if is_compact_landscape:
+                cx = 0.352
+                title_pill = FancyBboxPatch((cx - 0.195, 0.933), 0.39, 0.050, boxstyle='round,pad=0.0,rounding_size=0.012',
+                                            transform=fig.transFigure, facecolor='#1e293b', edgecolor='#38bdf8', lw=1.2, zorder=41)
+                fig.patches.append(title_pill)
+                fig.text(cx, 0.958, 'RAINFALL ADVISORY', fontsize=18.5, fontweight='heavy', color='#f8fafc', ha='center', va='center', zorder=42)
+
+                sub_pill_w = min(0.475, max(0.32, len(sub_title) * 0.0076 + 0.03))
+                sub_pill = FancyBboxPatch((cx - sub_pill_w / 2, 0.883), sub_pill_w, 0.038, boxstyle='round,pad=0.0,rounding_size=0.010',
+                                          transform=fig.transFigure, facecolor='#0369a1', edgecolor='none', zorder=41)
+                fig.patches.append(sub_pill)
+                if len(sub_title) > 68:
+                    sub_font_size = 7.0
+                elif len(sub_title) > 52:
+                    sub_font_size = 7.8
+                elif len(sub_title) > 38:
+                    sub_font_size = 8.8
+                else:
+                    sub_font_size = 9.8
+                fig.text(cx, 0.902, sub_title, fontsize=sub_font_size, fontweight='bold', color='#ffffff', ha='center', va='center', zorder=42)
+
+                start_x = 0.608
+                lp_w = 0.072
+                spacing = 0.005
+                total_w = len(legend_items) * lp_w + (len(legend_items) - 1) * spacing
+                y_pill = 0.934
+                h_pill = 0.042
+                for i, (l_name, l_color, l_tc) in enumerate(legend_items):
+                    px = start_x + i * (lp_w + spacing)
+                    lpill = FancyBboxPatch((px, y_pill), lp_w, h_pill, boxstyle='round,pad=0.0,rounding_size=0.006',
+                                           transform=fig.transFigure, facecolor=l_color, edgecolor='#ffffff', lw=0.9, zorder=42)
+                    fig.patches.append(lpill)
+                    fig.text(px + lp_w / 2, y_pill + h_pill / 2, l_name, fontsize=7.6, fontweight='heavy',
+                             color=l_tc, ha='center', va='center', zorder=43)
+
+                fig.text(start_x + total_w / 2, 0.896, 'PAGASA RAINFALL WARNING LEVELS', fontsize=8.4, fontweight='bold',
+                         color='#94a3b8', ha='center', va='center', zorder=42)
+            else:
+                cx = 0.365
+                title_pill = FancyBboxPatch((cx - 0.19, 0.936), 0.38, 0.048, boxstyle='round,pad=0.0,rounding_size=0.012',
+                                            transform=fig.transFigure, facecolor='#1e293b', edgecolor='#38bdf8', lw=1.2, zorder=41)
+                fig.patches.append(title_pill)
+                fig.text(cx, 0.960, 'RAINFALL ADVISORY', fontsize=20, fontweight='heavy', color='#f8fafc', ha='center', va='center', zorder=42)
+
+                sub_pill_w = min(0.49, max(0.30, len(sub_title) * 0.0064 + 0.03))
+                sub_pill = FancyBboxPatch((cx - sub_pill_w / 2, 0.892), sub_pill_w, 0.034, boxstyle='round,pad=0.0,rounding_size=0.010',
+                                          transform=fig.transFigure, facecolor='#0369a1', edgecolor='none', zorder=41)
+                fig.patches.append(sub_pill)
+                if len(sub_title) > 68:
+                    sub_font_size = 7.6
+                elif len(sub_title) > 52:
+                    sub_font_size = 8.4
+                elif len(sub_title) > 38:
+                    sub_font_size = 9.5
+                else:
+                    sub_font_size = 10.2
+                fig.text(cx, 0.909, sub_title, fontsize=sub_font_size, fontweight='bold', color='#ffffff', ha='center', va='center', zorder=42)
+
+                # Top-right Warning Level Legend Pills (strictly x >= 0.630)
+                start_x = 0.632
+                lp_w = 0.064
+                spacing = 0.005
+                total_w = len(legend_items) * lp_w + (len(legend_items) - 1) * spacing
+                y_pill = 0.937
+                h_pill = 0.036
+                for i, (l_name, l_color, l_tc) in enumerate(legend_items):
+                    px = start_x + i * (lp_w + spacing)
+                    lpill = FancyBboxPatch((px, y_pill), lp_w, h_pill, boxstyle='round,pad=0.0,rounding_size=0.006',
+                                           transform=fig.transFigure, facecolor=l_color, edgecolor='#ffffff', lw=0.9, zorder=42)
+                    fig.patches.append(lpill)
+                    fig.text(px + lp_w / 2, y_pill + h_pill / 2, l_name, fontsize=8.2, fontweight='heavy',
+                             color=l_tc, ha='center', va='center', zorder=43)
+
+                fig.text(start_x + total_w / 2, 0.904, 'PAGASA RAINFALL WARNING LEVELS', fontsize=8.8, fontweight='bold',
+                         color='#94a3b8', ha='center', va='center', zorder=42)
+
+        # ── Source Attribution Badge (Bottom-Right) ──────────────────────────
+        fig.text(
+            0.978,
+            0.020,
+            'SOURCE: DOST-PAGASA',
+            fontsize=9.2,
+            fontweight='heavy',
+            color='#e2e8f0',
+            ha='right',
+            va='bottom',
+            zorder=52,
+            bbox=dict(
+                boxstyle='round,pad=0.35,rounding_size=0.22',
+                facecolor='#0b131a',
+                edgecolor='#334155',
+                linewidth=0.9,
+                alpha=0.90,
+            ),
+            path_effects=[patheffects.withStroke(linewidth=2.0, foreground='#0b131a', alpha=0.9)],
+        )
 
         # Save map image
         out_path = OUTPUT_PATH.replace(".png", f"_{target_group}.png")

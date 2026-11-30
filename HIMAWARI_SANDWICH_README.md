@@ -166,6 +166,18 @@ python himawari_philippines_sandwich.py --target northern_luzon
 
 # Generate animated GIF loop for Visayas
 python himawari_philippines_sandwich.py --target visayas --gif --hours 2 --interval 10 --fps 8
+
+# Fetch the newest complete 10-minute scan & continuously poll AWS every 60s (fast S02-S05 PH segments)
+python himawari_philippines_sandwich.py --auto-download --watch --poll-seconds 60
+
+# Generate 500 m Visible (B03) during daytime, automatically switching to Infrared at nighttime
+python himawari_philippines_sandwich.py --auto-download --visible
+
+# Generate BOTH RBTOP Sandwich and Day-Visible / Night-IR from the same download & Scene load
+python himawari_philippines_sandwich.py --auto-download --product sandwich,visible
+
+# Optional: use NOAA RBTOP colors instead of grayscale IR at nighttime in Visible mode
+python himawari_philippines_sandwich.py --auto-download --visible --night-ir rbtop
 ```
 
 | Philippine Sector | Target Extent | Regional Coverage Focus |
@@ -197,7 +209,16 @@ python himawari_philippines_sandwich.py --target visayas --gif --hours 2 --inter
 | `--gamma` | float | `0.60` | Visible reflectance gamma curve ($< 1.0$ brightens midtones) |
 | `--brightness`| float | `1.0` | Visible reflectance linear multiplier |
 | `--shadow-floor`| float | `0.45` | Minimum shadow floor for luminance mode (guarantees zero crushed shadows) |
-| `--auto-download` | flag | `False` | Automatically download matching B03 and B13 HSD files from public AWS Open Data bucket |
+| `--auto-download` | flag | `False` | Automatically download matching HSD files from public AWS Open Data bucket |
+| `--product` | string | `sandwich` | Product(s): `'sandwich'`, `'visible'` (day B03 -> night IR), `'true_color'`, `'both'`, `'all'`, or comma-separated |
+| `--visible` | flag | `False` | Generate 500 m B03 Visible during daytime, automatically switching to Infrared at nighttime |
+| `--night-ir` | choice | `grayscale` | Nighttime Infrared style in `--visible` mode (`grayscale` classic IR or `rbtop` NOAA colorized) |
+| `--true-color` | flag | `False` | Generate Himawari-9 True Color RGB composite (`himawari_philippines_sandwich.py`) |
+| `--full-disk` | flag | `False` | Download/load all 10 FLDK segments instead of Philippine segments `S02`–`S05` (`himawari_philippines_sandwich.py`) |
+| `--watch` | flag | `False` | Continuously poll AWS every `--poll-seconds` for new 10-min observations (`himawari_philippines_sandwich.py`) |
+| `--poll-seconds` | int | `60` | Polling interval in seconds when `--watch` is enabled (`himawari_philippines_sandwich.py`) |
+| `--no-provinces` | flag | `False` | Disable Philippine provincial boundaries (`himawari_philippines_sandwich.py`) |
+| `--no-province-labels` | flag | `False` | Disable Philippine province dots & name labels (`himawari_philippines_sandwich.py`) |
 | `--ir-band` | choice | `B13` | Clean infrared window band for RBTOP colorization (`B13` 10.4 µm or `B14` 11.2 µm) |
 | `--sza-day` | float | `85.0` | Solar Zenith Angle threshold for full daylight visible sandwich (degrees) |
 | `--sza-night` | float | `88.0` | Solar Zenith Angle threshold for pure infrared nighttime (degrees) |
