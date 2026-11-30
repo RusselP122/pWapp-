@@ -3,34 +3,6 @@
     "storm_id": "MONITORING_LPA01",
     "atcf_id": "LPA01",
     "init_date": "20261128",
-    "cycle": "12Z",
-    "model": "gdm_wncv3",
-    "unique_key": "MONITORING_LPA01_20261128T12Z",
-    "filename": "MONITORING_LPA01_20261128_12Z_gdm_wncv3.png",
-    "alt_filename": "MONITORING_LPA01_20261128_12Z_gdm_wncv3.png",
-    "is_monitoring": true,
-    "region": "WEST OF PALAU",
-    "basin": "WP",
-    "timestamp": "2026-11-28T23:06:30.102384+00:00"
-  },
-  {
-    "storm_id": "MONITORING_LPA01",
-    "atcf_id": "LPA01",
-    "init_date": "20261128",
-    "cycle": "12Z",
-    "model": "gdm_wnc_large",
-    "unique_key": "MONITORING_LPA01_20261128T12Z",
-    "filename": "MONITORING_LPA01_20261128_12Z_gdm_wnc_large.png",
-    "alt_filename": "MONITORING_LPA01_20261128_12Z_gdm_wnc_large.png",
-    "is_monitoring": true,
-    "region": "WEST OF PALAU",
-    "basin": "WP",
-    "timestamp": "2026-11-28T23:06:32.325174+00:00"
-  },
-  {
-    "storm_id": "MONITORING_LPA01",
-    "atcf_id": "LPA01",
-    "init_date": "20261128",
     "cycle": "18Z",
     "model": "gdm_wncv3",
     "unique_key": "MONITORING_LPA01_20261128T18Z",
@@ -306,5 +278,33 @@
     "region": "WEST OF PALAU",
     "basin": "WP",
     "timestamp": "2026-11-30T13:41:35.229596+00:00"
+  },
+  {
+    "storm_id": "MONITORING_LPA01",
+    "atcf_id": "LPA01",
+    "init_date": "20261130",
+    "cycle": "12Z",
+    "model": "gdm_wncv3",
+    "unique_key": "MONITORING_LPA01_20261130T12Z",
+    "filename": "MONITORING_LPA01_20261130_12Z_gdm_wncv3.png",
+    "alt_filename": "MONITORING_LPA01_20261130_12Z_gdm_wncv3.png",
+    "is_monitoring": true,
+    "region": "SULU SEA",
+    "basin": "WP",
+    "timestamp": "2026-11-30T21:26:05.637132+00:00"
+  },
+  {
+    "storm_id": "MONITORING_LPA01",
+    "atcf_id": "LPA01",
+    "init_date": "20261130",
+    "cycle": "12Z",
+    "model": "gdm_wnc_large",
+    "unique_key": "MONITORING_LPA01_20261130T12Z",
+    "filename": "MONITORING_LPA01_20261130_12Z_gdm_wnc_large.png",
+    "alt_filename": "MONITORING_LPA01_20261130_12Z_gdm_wnc_large.png",
+    "is_monitoring": true,
+    "region": "SULU SEA",
+    "basin": "WP",
+    "timestamp": "2026-11-30T21:26:08.887637+00:00"
   }
 ]
