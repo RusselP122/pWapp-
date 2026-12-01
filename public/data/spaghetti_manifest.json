@@ -1,33 +1,5 @@
 [
   {
-    "storm_id": "MONITORING_LPA01",
-    "atcf_id": "LPA01",
-    "init_date": "20261129",
-    "cycle": "12Z",
-    "model": "gdm_wncv3",
-    "unique_key": "MONITORING_LPA01_20261129T12Z",
-    "filename": "MONITORING_LPA01_20261129_12Z_gdm_wncv3.png",
-    "alt_filename": "MONITORING_LPA01_20261129_12Z_gdm_wncv3.png",
-    "is_monitoring": true,
-    "region": "WEST OF PALAU",
-    "basin": "WP",
-    "timestamp": "2026-11-29T20:26:27.866614+00:00"
-  },
-  {
-    "storm_id": "MONITORING_LPA01",
-    "atcf_id": "LPA01",
-    "init_date": "20261129",
-    "cycle": "12Z",
-    "model": "gdm_wnc_large",
-    "unique_key": "MONITORING_LPA01_20261129T12Z",
-    "filename": "MONITORING_LPA01_20261129_12Z_gdm_wnc_large.png",
-    "alt_filename": "MONITORING_LPA01_20261129_12Z_gdm_wnc_large.png",
-    "is_monitoring": true,
-    "region": "WEST OF PALAU",
-    "basin": "WP",
-    "timestamp": "2026-11-29T20:26:30.046381+00:00"
-  },
-  {
     "storm_id": "MONITORING_LPA02",
     "atcf_id": "LPA02",
     "init_date": "20261129",
@@ -306,5 +278,47 @@
     "region": "SULU SEA",
     "basin": "WP",
     "timestamp": "2026-12-01T13:38:43.105189+00:00"
+  },
+  {
+    "storm_id": "MONITORING_LPA01",
+    "atcf_id": "LPA01",
+    "init_date": "20261201",
+    "cycle": "12Z",
+    "model": "gdm_wncv3",
+    "unique_key": "MONITORING_LPA01_20261201T12Z",
+    "filename": "MONITORING_LPA01_20261201_12Z_gdm_wncv3.png",
+    "alt_filename": "MONITORING_LPA01_20261201_12Z_gdm_wncv3.png",
+    "is_monitoring": true,
+    "region": "WEST OF PALAU",
+    "basin": "WP",
+    "timestamp": "2026-12-01T22:31:56.947331+00:00"
+  },
+  {
+    "storm_id": "MONITORING_LPA02",
+    "atcf_id": "LPA02",
+    "init_date": "20261201",
+    "cycle": "12Z",
+    "model": "gdm_wnc_large",
+    "unique_key": "MONITORING_LPA02_20261201T12Z",
+    "filename": "MONITORING_LPA02_20261201_12Z_gdm_wnc_large.png",
+    "alt_filename": "MONITORING_LPA02_20261201_12Z_gdm_wnc_large.png",
+    "is_monitoring": true,
+    "region": "SULU SEA",
+    "basin": "WP",
+    "timestamp": "2026-12-01T22:32:00.523197+00:00"
+  },
+  {
+    "storm_id": "MONITORING_LPA01",
+    "atcf_id": "LPA01",
+    "init_date": "20261201",
+    "cycle": "12Z",
+    "model": "gdm_wnc_large",
+    "unique_key": "MONITORING_LPA01_20261201T12Z",
+    "filename": "MONITORING_LPA01_20261201_12Z_gdm_wnc_large.png",
+    "alt_filename": "MONITORING_LPA01_20261201_12Z_gdm_wnc_large.png",
+    "is_monitoring": true,
+    "region": "EAST OF MINDANAO",
+    "basin": "WP",
+    "timestamp": "2026-12-01T22:32:02.970589+00:00"
   }
 ]
