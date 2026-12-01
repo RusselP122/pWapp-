@@ -19,8 +19,10 @@ import {
   Calendar,
   X,
   Database,
-  Keyboard
+  Keyboard,
+  Download
 } from "lucide-react";
+import TCTrackMap from "./TCTrackMap";
 
 // Helper to resolve asset URLs relative to the base path in both local development and deployed production (subfolder) environments
 const getAssetUrl = (path) => {
@@ -200,6 +202,10 @@ const Forecast = () => {
   const [showForecastTrack, setShowForecastTrack] = useState(false);
   const [stormsIndex, setStormsIndex] = useState([]);
   const [selectedStormId, setSelectedStormId] = useState("latest");
+  const [forecastStormsData, setForecastStormsData] = useState([]);
+  const [forecastTrackLoading, setForecastTrackLoading] = useState(false);
+  const [isExportingForecastMap, setIsExportingForecastMap] = useState(false);
+  const forecastMapRef = useRef(null);
 
   useEffect(() => {
     fetch(getAssetUrl(`/data/tc_storms_index.json?t=${Date.now()}`))
@@ -263,6 +269,68 @@ const Forecast = () => {
       setShowForecastTrack(false);
     }
   }, [compareMode]);
+
+  // Load interactive forecast + cone JSON when Forecast Track mode is active
+  useEffect(() => {
+    if (!showForecastTrack) {
+      setForecastStormsData([]);
+      return;
+    }
+
+    let cancelled = false;
+    setForecastTrackLoading(true);
+
+    const loadForecastJson = async () => {
+      try {
+        if (selectedStormId === "latest") {
+          const res = await fetch(getAssetUrl(`/data/tc_positions_composite.json?t=${Date.now()}`));
+          if (res.ok) {
+            const json = await res.json();
+            const stormsWithForecast = (json?.storms || []).filter(
+              (s) => Array.isArray(s?.forecast?.track) && s.forecast.track.length > 0
+            );
+            if (!cancelled) {
+              setForecastStormsData(stormsWithForecast);
+              setForecastTrackLoading(false);
+            }
+            return;
+          }
+        } else if (selectedStormId) {
+          const numMatch = selectedStormId.match(/\d+/)?.[0];
+          const shortId = numMatch ? `${parseInt(numMatch, 10)}W` : selectedStormId;
+          const endpoints = [
+            `/data/tc_positions_${selectedStormId}.json`,
+            `/data/tc_positions_${shortId}.json`,
+          ];
+          for (const ep of endpoints) {
+            const res = await fetch(getAssetUrl(`${ep}?t=${Date.now()}`));
+            if (res.ok) {
+              const json = await res.json();
+              if (Array.isArray(json?.forecast?.track) && json.forecast.track.length > 0) {
+                if (!cancelled) {
+                  setForecastStormsData([json]);
+                  setForecastTrackLoading(false);
+                }
+                return;
+              }
+            }
+          }
+        }
+      } catch (err) {
+        console.warn("Forecast track JSON lookup failed, checking PNG fallback:", err);
+      }
+
+      if (!cancelled) {
+        setForecastStormsData([]);
+        setForecastTrackLoading(false);
+      }
+    };
+
+    loadForecastJson();
+    return () => {
+      cancelled = true;
+    };
+  }, [showForecastTrack, selectedStormId]);
 
   // Probe available images in local assets with alternate format fallback
   useEffect(() => {
@@ -891,83 +959,124 @@ const Forecast = () => {
           </div>
         ) : (
           /* Single Interactive Track Visualizer */
-          <div className="grid grid-cols-1 lg:grid-cols-[2fr,1fr] gap-5 sm:gap-6 md:gap-8 items-start">
+          <div className="grid grid-cols-1 lg:grid-cols-[2fr_1fr] gap-5 sm:gap-6 md:gap-8 items-start">
 
             {/* Left Column Forecast Map */}
-            <div className="custom-glass rounded-2xl sm:rounded-3xl p-3 sm:p-4 shadow-2xl relative group flex flex-col">
+            <div className="custom-glass rounded-2xl sm:rounded-3xl p-3 sm:p-4 shadow-2xl relative group flex flex-col min-w-0">
               <div className="border-b border-white/5 px-2.5 sm:px-4 py-2 sm:py-2.5 flex items-center justify-between text-xs text-slate-400">
                 <span className="font-bold flex items-center gap-1.5">
                   <Activity className="w-3.5 h-3.5 text-cyan-400 animate-pulse" />
                   <span>Forecast Track Map</span>
                 </span>
                 <div className="flex items-center gap-2">
+                  {showForecastTrack && forecastStormsData.length > 0 && (
+                    <button
+                      type="button"
+                      disabled={isExportingForecastMap}
+                      onClick={async () => {
+                        if (!forecastMapRef.current || isExportingForecastMap) return;
+                        setIsExportingForecastMap(true);
+                        try {
+                          await forecastMapRef.current.exportPng(`tc_forecast_${selectedStormId || "latest"}.png`);
+                        } finally {
+                          setIsExportingForecastMap(false);
+                        }
+                      }}
+                      className="px-2.5 py-1 bg-slate-950 hover:bg-slate-800 border border-white/10 hover:border-cyan-400/50 rounded-lg text-[10px] font-black text-slate-300 hover:text-white transition-all flex items-center gap-1 cursor-pointer disabled:opacity-50"
+                    >
+                      <Download className="w-3 h-3" />
+                      <span>{isExportingForecastMap ? "EXPORTING..." : "PNG"}</span>
+                    </button>
+                  )}
                   <span className="font-mono text-[10px] text-slate-400 font-bold bg-slate-950 px-2 py-0.5 rounded-lg border border-white/5">
-                    {current ? current.modelTime : "N/A"}
+                    {showForecastTrack && forecastStormsData[0]?.forecast?.init_time
+                      ? `${forecastStormsData[0].forecast.init_time} UTC`
+                      : current
+                      ? current.modelTime
+                      : "N/A"}
                   </span>
                 </div>
               </div>
 
-              {/* Standard Forecast Map */}
-              <div
-                tabIndex={0}
-                role="region"
-                aria-label="Forecast Track Map Visualizer - use arrow keys to navigate"
-                className="h-64 xs:h-72 sm:h-96 md:h-[28rem] lg:h-[30rem] flex items-center justify-center bg-slate-950 border border-white/5 rounded-xl sm:rounded-2xl overflow-hidden relative mt-2 shadow-inner group/map focus:outline-none focus:ring-1 focus:ring-cyan-500/50"
-                onKeyDown={(e) => {
-                  if (e.key === "ArrowLeft") { e.preventDefault(); handlePrevModel(); }
-                  else if (e.key === "ArrowRight") { e.preventDefault(); handleNextModel(); }
-                  else if (e.key === "ArrowUp") { e.preventDefault(); handlePrevCycle(); }
-                  else if (e.key === "ArrowDown") { e.preventDefault(); handleNextCycle(); }
-                  else if (e.key === "Enter" || e.key === " ") { e.preventDefault(); handleOpenEnlarged(selectedModel, imageSrc); }
-                }}
-              >
-                {current && imageSrc ? (
-                  <>
-                    {/* Top Click hint badge (hidden on mobile/small screens) */}
-                    <div className="hidden sm:flex absolute top-2.5 left-2.5 z-20 items-center gap-1.5 px-2.5 py-1 bg-slate-950/80 backdrop-blur-md rounded-lg text-[10px] font-bold text-slate-300 border border-white/10 pointer-events-none shadow-lg">
-                      <Maximize2 className="w-3 h-3 text-cyan-400" />
-                      <span>Click to enlarge • ◀ ▶ arrows</span>
+              {/* Standard Forecast Map / Interactive Forecast Track Map */}
+              {showForecastTrack && forecastStormsData.length > 0 ? (
+                <div className="mt-2">
+                  <TCTrackMap
+                    ref={forecastMapRef}
+                    storms={forecastStormsData}
+                    defaultShowForecast={true}
+                    allowForecastToggle={true}
+                    heightClass="h-[23rem] sm:h-[27rem] md:h-[29rem] lg:h-[31rem]"
+                    reportTitle="TC FORECAST TRACK"
+                  />
+                </div>
+              ) : (
+                <div
+                  tabIndex={0}
+                  role="region"
+                  aria-label="Forecast Track Map Visualizer - use arrow keys to navigate"
+                  className="h-64 xs:h-72 sm:h-96 md:h-[28rem] lg:h-[30rem] flex items-center justify-center bg-slate-950 border border-white/5 rounded-xl sm:rounded-2xl overflow-hidden relative mt-2 shadow-inner group/map focus:outline-none focus:ring-1 focus:ring-cyan-500/50"
+                  onKeyDown={(e) => {
+                    if (e.key === "ArrowLeft") { e.preventDefault(); handlePrevModel(); }
+                    else if (e.key === "ArrowRight") { e.preventDefault(); handleNextModel(); }
+                    else if (e.key === "ArrowUp") { e.preventDefault(); handlePrevCycle(); }
+                    else if (e.key === "ArrowDown") { e.preventDefault(); handleNextCycle(); }
+                    else if (e.key === "Enter" || e.key === " ") { e.preventDefault(); handleOpenEnlarged(selectedModel, imageSrc); }
+                  }}
+                >
+                  {showForecastTrack && forecastTrackLoading ? (
+                    <div className="flex flex-col items-center gap-2 text-slate-400">
+                      <div className="animate-spin rounded-full h-8 w-8 border-b-2 border-cyan-400"></div>
+                      <span className="text-xs font-bold">Loading forecast track...</span>
                     </div>
+                  ) : (showForecastTrack || current) && imageSrc ? (
+                    <>
+                      {/* Top Click hint badge (hidden on mobile/small screens) */}
+                      <div className="hidden sm:flex absolute top-2.5 left-2.5 z-20 items-center gap-1.5 px-2.5 py-1 bg-slate-950/80 backdrop-blur-md rounded-lg text-[10px] font-bold text-slate-300 border border-white/10 pointer-events-none shadow-lg">
+                        <Maximize2 className="w-3 h-3 text-cyan-400" />
+                        <span>Click to enlarge • ◀ ▶ arrows</span>
+                      </div>
 
-                    {/* Side navigation arrows on image (hidden on mobile/small screens) */}
-                    <button
-                      onClick={handlePrevModel}
-                      title="Previous Model (Left Arrow)"
-                      className="hidden sm:flex absolute left-2 top-1/2 -translate-y-1/2 z-20 p-2 sm:p-2.5 bg-slate-900/80 hover:bg-cyan-500 hover:text-slate-950 text-white rounded-xl border border-white/10 shadow-xl transition-all active:scale-90 cursor-pointer backdrop-blur-sm opacity-0 group-hover/map:opacity-100"
-                    >
-                      <ChevronLeft className="w-4 sm:w-5 h-4 sm:h-5" />
-                    </button>
+                      {/* Side navigation arrows on image (hidden on mobile/small screens) */}
+                      <button
+                        onClick={handlePrevModel}
+                        title="Previous Model (Left Arrow)"
+                        className="hidden sm:flex absolute left-2 top-1/2 -translate-y-1/2 z-20 p-2 sm:p-2.5 bg-slate-900/80 hover:bg-cyan-500 hover:text-slate-950 text-white rounded-xl border border-white/10 shadow-xl transition-all active:scale-90 cursor-pointer backdrop-blur-sm opacity-0 group-hover/map:opacity-100"
+                      >
+                        <ChevronLeft className="w-4 sm:w-5 h-4 sm:h-5" />
+                      </button>
 
-                    <button
-                      onClick={handleNextModel}
-                      title="Next Model (Right Arrow)"
-                      className="hidden sm:flex absolute right-2 top-1/2 -translate-y-1/2 z-20 p-2 sm:p-2.5 bg-slate-900/80 hover:bg-cyan-500 hover:text-slate-950 text-white rounded-xl border border-white/10 shadow-xl transition-all active:scale-90 cursor-pointer backdrop-blur-sm opacity-0 group-hover/map:opacity-100"
-                    >
-                      <ChevronRight className="w-4 sm:w-5 h-4 sm:h-5" />
-                    </button>
+                      <button
+                        onClick={handleNextModel}
+                        title="Next Model (Right Arrow)"
+                        className="hidden sm:flex absolute right-2 top-1/2 -translate-y-1/2 z-20 p-2 sm:p-2.5 bg-slate-900/80 hover:bg-cyan-500 hover:text-slate-950 text-white rounded-xl border border-white/10 shadow-xl transition-all active:scale-90 cursor-pointer backdrop-blur-sm opacity-0 group-hover/map:opacity-100"
+                      >
+                        <ChevronRight className="w-4 sm:w-5 h-4 sm:h-5" />
+                      </button>
 
-                    <img
-                      src={imageSrc}
-                      alt={`Forecast track for ${current.label}`}
-                      className="h-full w-full object-contain cursor-pointer transition-transform duration-200 hover:scale-[1.01]"
-                      onClick={() => handleOpenEnlarged(selectedModel, imageSrc)}
-                    />
+                      <img
+                        src={imageSrc}
+                        alt={`Forecast track for ${current?.label || selectedStormId}`}
+                        className="h-full w-full object-contain cursor-pointer transition-transform duration-200 hover:scale-[1.01]"
+                        onClick={() => handleOpenEnlarged(selectedModel, imageSrc)}
+                      />
 
-                    <button
-                      onClick={() => handleOpenEnlarged(selectedModel, imageSrc)}
-                      className="hidden sm:flex absolute bottom-3 right-3 z-20 px-3 py-2 bg-slate-900/90 hover:bg-cyan-500 hover:text-slate-950 border border-white/10 rounded-xl text-white opacity-0 group-hover/map:opacity-100 transition-all cursor-pointer shadow-xl items-center gap-1.5 text-xs font-bold"
-                    >
-                      <Maximize2 className="w-3.5 h-3.5" />
-                      <span>Maximize</span>
-                    </button>
-                  </>
-                ) : (
-                  <div className="text-center p-8 flex flex-col items-center gap-3">
-                    <Database className="w-10 h-10 text-slate-700 animate-pulse" />
-                    <span className="text-xs md:text-sm text-slate-500 font-bold">No forecast image available as of the moment.</span>
-                  </div>
-                )}
-              </div>
+                      <button
+                        onClick={() => handleOpenEnlarged(selectedModel, imageSrc)}
+                        className="hidden sm:flex absolute bottom-3 right-3 z-20 px-3 py-2 bg-slate-900/90 hover:bg-cyan-500 hover:text-slate-950 border border-white/10 rounded-xl text-white opacity-0 group-hover/map:opacity-100 transition-all cursor-pointer shadow-xl items-center gap-1.5 text-xs font-bold"
+                      >
+                        <Maximize2 className="w-3.5 h-3.5" />
+                        <span>Maximize</span>
+                      </button>
+                    </>
+                  ) : (
+                    <div className="text-center p-8 flex flex-col items-center gap-3">
+                      <Database className="w-10 h-10 text-slate-700 animate-pulse" />
+                      <span className="text-xs md:text-sm text-slate-500 font-bold">No forecast image available as of the moment.</span>
+                    </div>
+                  )}
+                </div>
+              )}
             </div>
 
             {/* Right Column Metadata Details */}
