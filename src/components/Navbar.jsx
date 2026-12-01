@@ -10,7 +10,7 @@ const Navbar = () => {
   const navRef = useRef(null);
 
   const toggleDropdown = (name) => {
-    setActiveDropdown(prev => prev === name ? null : name);
+    setActiveDropdown((prev) => (prev === name ? null : name));
   };
 
   useEffect(() => {
@@ -44,7 +44,7 @@ const Navbar = () => {
         { label: "Alert", href: "/alert" },
         { label: "Weather Advisory", href: "/weather-advisory" },
         { label: "Live Doppler Radar", href: "/radar" },
-        { label: "ENSO Monitor", href: "/enso" },
+        { label: "ENSO Monitor", href: "/enso" }
       ]
     },
     {
@@ -73,9 +73,7 @@ const Navbar = () => {
       label: "Volcano",
       type: "dropdown",
       id: "volcano",
-      items: [
-        { label: "Volcanoes", href: "/volcanoes" }
-      ]
+      items: [{ label: "Volcanoes", href: "/volcanoes" }]
     },
     {
       label: "Earthquake",
@@ -97,26 +95,28 @@ const Navbar = () => {
   return (
     <nav
       ref={navRef}
-      className="bg-gradient-to-r from-sky-100 via-sky-50 to-white text-slate-900 shadow-md z-[2000] backdrop-blur sticky top-0"
+      className="bg-slate-950/80 text-slate-100 border-b border-white/10 shadow-lg shadow-black/40 z-[2000] backdrop-blur-xl sticky top-0"
     >
       <div className="max-w-7xl mx-auto px-4 py-3 flex items-center justify-between">
         {/* Logo */}
-        <div className="flex items-center gap-2">
+        <a href="/" className="flex items-center gap-2.5">
           <img
             src="/images/logo.png"
             alt="Philippine Typhoon/Weather logo"
-            className="h-8 w-8 rounded-lg object-contain border border-sky-400/40 bg-white"
+            className="h-8 w-8 rounded-lg object-contain border border-sky-400/30 bg-slate-900"
           />
           <div className="flex flex-col leading-tight">
-            <span className="text-xl font-semibold tracking-tight text-slate-900 hidden sm:block">
+            <span className="text-xl font-semibold tracking-tight text-slate-50 hidden sm:block">
               Philippine Typhoon/Weather
             </span>
-            <span className="text-xl font-semibold tracking-tight text-slate-900 sm:hidden">
+            <span className="text-xl font-semibold tracking-tight text-slate-50 sm:hidden">
               PT/W
             </span>
-            <span className="text-[10px] text-slate-500 hidden sm:block">AI Forecast & Cyclone Tracking</span>
+            <span className="text-[10px] text-slate-400 hidden sm:block">
+              AI Forecast &amp; Cyclone Tracking
+            </span>
           </div>
-        </div>
+        </a>
 
         {/* Desktop Navigation */}
         <ul className="hidden lg:flex items-center gap-6 text-sm font-medium">
@@ -124,7 +124,7 @@ const Navbar = () => {
             if (item.type === "link") {
               return (
                 <li key={index}>
-                  <a href={item.href} className="hover:text-sky-700 transition-colors">
+                  <a href={item.href} className="hover:text-sky-400 transition-colors">
                     {item.label}
                   </a>
                 </li>
@@ -148,7 +148,7 @@ const Navbar = () => {
                 <li key={index}>
                   <a
                     href={item.href}
-                    className="px-4 py-1.5 rounded-full bg-sky-600 text-white border border-sky-500 hover:bg-sky-700 transition-colors text-xs uppercase tracking-wide shadow-sm"
+                    className="px-4 py-1.5 rounded-full bg-white/10 text-slate-100 border border-white/20 hover:bg-sky-500/20 hover:border-sky-400/50 transition-colors text-xs uppercase tracking-wide shadow-sm"
                   >
                     {item.label}
                   </a>
@@ -160,21 +160,31 @@ const Navbar = () => {
               <li key={index} className="relative">
                 <button
                   type="button"
-                  className={`inline-flex items-center gap-1 hover:text-sky-700 transition-colors cursor-pointer ${activeDropdown === item.id ? 'text-sky-700' : ''}`}
+                  className={`inline-flex items-center gap-1 hover:text-sky-400 transition-colors cursor-pointer ${
+                    activeDropdown === item.id ? "text-sky-400" : ""
+                  }`}
                   onClick={() => toggleDropdown(item.id)}
                 >
                   <span>{item.label}</span>
-                  <span className="text-[10px] transform transition-transform duration-200" style={{ transform: activeDropdown === item.id ? 'rotate(180deg)' : 'rotate(0deg)' }}>▾</span>
+                  <span
+                    className="text-[10px] transform transition-transform duration-200"
+                    style={{
+                      transform:
+                        activeDropdown === item.id ? "rotate(180deg)" : "rotate(0deg)"
+                    }}
+                  >
+                    ▾
+                  </span>
                 </button>
 
                 {/* Dropdown Menu */}
                 {activeDropdown === item.id && (
-                  <div className="absolute left-0 mt-2 rounded-xl border border-slate-200 bg-white/95 backdrop-blur-md py-2 shadow-xl min-w-[200px] animate-in fade-in zoom-in-95 duration-200 z-[1001]">
+                  <div className="absolute left-0 mt-2 rounded-xl border border-white/10 bg-slate-900/95 backdrop-blur-xl py-2 shadow-2xl shadow-black/70 min-w-[210px] animate-in fade-in zoom-in-95 duration-200 z-[1001]">
                     {item.items.map((subItem, subIndex) => (
                       <a
                         key={subIndex}
                         href={subItem.href}
-                        className="block px-4 py-2 text-sm text-slate-700 hover:bg-sky-50 hover:text-sky-700 transition-colors"
+                        className="block px-4 py-2 text-sm text-slate-300 hover:bg-white/5 hover:text-sky-300 transition-colors"
                         onClick={() => setActiveDropdown(null)}
                       >
                         {subItem.label}
@@ -190,32 +200,53 @@ const Navbar = () => {
         {/* Mobile Menu Toggle */}
         <button
           type="button"
-          className="lg:hidden inline-flex items-center justify-center p-2 rounded-md border border-sky-300 hover:bg-sky-100/80 transition-colors cursor-pointer"
+          aria-label="Toggle navigation menu"
+          className="lg:hidden inline-flex items-center justify-center p-2 rounded-md border border-white/15 hover:bg-white/10 transition-colors cursor-pointer"
           onClick={() => setIsOpen(!isOpen)}
         >
           <div className="space-y-1.5">
-            <span className={`block w-6 h-0.5 bg-slate-800 transition-transform ${isOpen ? "rotate-45 translate-y-2" : ""}`}></span>
-            <span className={`block w-6 h-0.5 bg-slate-800 transition-opacity ${isOpen ? "opacity-0" : ""}`}></span>
-            <span className={`block w-6 h-0.5 bg-slate-800 transition-transform ${isOpen ? "-rotate-45 -translate-y-2" : ""}`}></span>
+            <span
+              className={`block w-6 h-0.5 bg-slate-200 transition-transform ${
+                isOpen ? "rotate-45 translate-y-2" : ""
+              }`}
+            ></span>
+            <span
+              className={`block w-6 h-0.5 bg-slate-200 transition-opacity ${
+                isOpen ? "opacity-0" : ""
+              }`}
+            ></span>
+            <span
+              className={`block w-6 h-0.5 bg-slate-200 transition-transform ${
+                isOpen ? "-rotate-45 -translate-y-2" : ""
+              }`}
+            ></span>
           </div>
         </button>
       </div>
 
       {/* Mobile Menu */}
       {isOpen && (
-        <div className="lg:hidden border-t border-sky-100 bg-white/95 backdrop-blur-md h-screen overflow-y-auto pb-20">
+        <div className="lg:hidden border-t border-white/10 bg-slate-950/95 backdrop-blur-xl h-[calc(100dvh-60px)] overflow-y-auto pb-20">
           <div className="px-4 py-4 space-y-1">
             {navItems.map((item, index) => {
               if (item.type === "link") {
                 return (
-                  <a key={index} href={item.href} className="block py-3 px-2 text-slate-800 font-medium hover:bg-sky-50 rounded-lg">
+                  <a
+                    key={index}
+                    href={item.href}
+                    className="block py-3 px-2 text-slate-100 font-medium hover:bg-white/5 rounded-lg"
+                  >
                     {item.label}
                   </a>
                 );
               }
               if (item.type === "support") {
                 return (
-                  <a key={index} href={item.href} className="block mt-3 text-center py-2.5 px-4 bg-gradient-to-r from-rose-500 to-amber-500 text-white rounded-lg font-bold shadow-md uppercase tracking-wider text-xs flex items-center justify-center gap-1.5">
+                  <a
+                    key={index}
+                    href={item.href}
+                    className="block mt-3 text-center py-2.5 px-4 bg-gradient-to-r from-rose-500 to-amber-500 text-white rounded-lg font-bold shadow-md uppercase tracking-wider text-xs flex items-center justify-center gap-1.5"
+                  >
                     <span>Support Us</span>
                     <span>❤️</span>
                   </a>
@@ -223,29 +254,39 @@ const Navbar = () => {
               }
               if (item.type === "button") {
                 return (
-                  <a key={index} href={item.href} className="block mt-4 text-center py-2 px-4 bg-sky-600 text-white rounded-lg font-medium shadow-sm">
+                  <a
+                    key={index}
+                    href={item.href}
+                    className="block mt-4 text-center py-2 px-4 bg-sky-600 text-white rounded-lg font-medium shadow-sm"
+                  >
                     {item.label}
                   </a>
                 );
               }
               // Dropdown
               return (
-                <div key={index} className="border-b border-slate-100 last:border-0">
+                <div key={index} className="border-b border-white/10 last:border-0">
                   <button
-                    className="w-full flex items-center justify-between py-3 px-2 text-slate-800 font-medium hover:bg-sky-50 rounded-lg cursor-pointer"
+                    className="w-full flex items-center justify-between py-3 px-2 text-slate-100 font-medium hover:bg-white/5 rounded-lg cursor-pointer"
                     onClick={() => toggleDropdown(item.id)}
                   >
                     {item.label}
-                    <span className={`transform transition-transform ${activeDropdown === item.id ? "rotate-180" : ""}`}>▾</span>
+                    <span
+                      className={`transform transition-transform ${
+                        activeDropdown === item.id ? "rotate-180" : ""
+                      }`}
+                    >
+                      ▾
+                    </span>
                   </button>
 
                   {activeDropdown === item.id && (
-                    <div className="pl-6 pb-2 space-y-1 bg-sky-50/50 rounded-lg mb-2">
+                    <div className="pl-6 pb-2 space-y-1 bg-white/5 rounded-lg mb-2">
                       {item.items.map((subItem, subIndex) => (
                         <a
                           key={subIndex}
                           href={subItem.href}
-                          className="block py-2 px-2 text-sm text-slate-600 hover:text-sky-700"
+                          className="block py-2 px-2 text-sm text-slate-300 hover:text-sky-300"
                           onClick={() => setIsOpen(false)}
                         >
                           {subItem.label}
