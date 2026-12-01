@@ -277,7 +277,7 @@
     "is_monitoring": true,
     "region": "EAST OF MINDANAO",
     "basin": "WP",
-    "timestamp": "2026-12-01T01:25:08.674051+00:00"
+    "timestamp": "2026-12-01T01:50:32.605186+00:00"
   },
   {
     "storm_id": "MONITORING_LPA01",
@@ -291,7 +291,7 @@
     "is_monitoring": true,
     "region": "SULU SEA",
     "basin": "WP",
-    "timestamp": "2026-12-01T01:25:13.451838+00:00"
+    "timestamp": "2026-12-01T01:50:36.936628+00:00"
   },
   {
     "storm_id": "MONITORING_LPA02",
@@ -305,6 +305,6 @@
     "is_monitoring": true,
     "region": "WEST OF PALAU",
     "basin": "WP",
-    "timestamp": "2026-12-01T01:25:15.173218+00:00"
+    "timestamp": "2026-12-01T01:50:38.462126+00:00"
   }
 ]
