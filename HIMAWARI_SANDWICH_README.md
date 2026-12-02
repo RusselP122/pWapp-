@@ -66,24 +66,14 @@ Driven by per-pixel Solar Zenith Angle (SZA) computed via `pyorbital.astronomy.s
 - **Missing Visible Data Handling**: If daylight visible pixels are missing (NaN), the processor cleanly substitutes valid infrared pixels with zero NaN contamination, and labels the output as `RBTOP INFRARED (VISIBLE FALLBACK)`. Missing infrared pixels remain strictly marked as missing (0).
 
 ### Broadcast Presentation Layout (Agency Styling)
-By default, the processor generates publication-grade presentation composite maps styled after official meteorological agency broadcast layouts:
-- **Pure White Clean Canvas Background (`#FFFFFF`)**: Crisp, modern agency aesthetic with 0% satellite image occlusion.
-- **Header (Top Left)**:
-  - Title: **`HIMAWARI-9 SANDWICH COMPOSITE`** (bold black)
-  - Subline: **`Time: YYYY/MM/DD HH:MM:SSZ  •  HH:MM AM/PM PHT (UTC+8)`**
-- **Header (Top Right)**:
-  - Brand: **`PHILIPPINE TYPHOON/WEATHER`** (bold black, right-aligned)
-  - Storm Identifier & Intensity: **`30W.IN-FA | 115kt, 948mb`** (auto-resolved from ATCF live data)
+By default, `himawari_philippines_sandwich.py` renders a **dark `#0b131a` exterior-margin broadcast canvas** matching your app's alert and outlook maps (`--theme light` restores legacy white margins), keeping 100% of the satellite frame unobstructed:
+- **Dark Navy Canvas (`#0b131a`) & Logo Header**: Circular `Philippine Typhoon/Weather` logo (`public/images/logo.png`) on the top left (`--no-logo` to hide), crisp `#f8fafc` product title & `#94a3b8` UTC/PHT timestamps on left, `#38bdf8` cyan brand & sector label on right, and a subtle `1 px` `#334155` map hairline (no thick black box border).
 - **Geographic Gridlines & Subtle Boundaries**:
   - **Country Borders & Coastlines**: Cased golden-yellow hairline (`#FFE132` with dark contrast halo) drawn over the satellite frame using `ph_provinces.json` exterior coastlines and 10m Natural Earth regional borders/coastlines, cached in memory for zero GIF latency.
-  - **Philippine Provincial Boundaries & Labels**: Cased off-white provincial boundaries outlining all 82 Philippine provinces, paired with collision-free dot markers and haloed province name labels (`--no-province-labels` to hide).
-  - **Thin Faint Dotted Gridlines**: Single 1px dots spaced across the frame with faint alpha ~0.35 (`(255, 255, 255, 90)`), indicating coordinates without obscuring cloud-top convective textures or eyewall dynamics.
-  - Exterior latitude labels on left margin (`18°N`, `20°N`, `22°N`, `24°N`, `26°N`).
-  - Exterior longitude labels on bottom margin (`138°E`, `140°E`, `142°E`, `144°E`, `146°E`).
-- **Attribution Pill**:
-  - Bottom-left corner inside the frame: `Philippine Typhoon/Weather  •  Himawari-9 AHI`.
+  - **Philippine Provincial Boundaries & Labels**: Softened slate provincial boundaries (`#cbd5e1`, `48%` opacity) outlining all 82 Philippine provinces, paired with collision-free golden dot markers and haloed province name labels (`--no-province-labels` to hide).
+  - **Thin Faint Dotted Gridlines & Exterior Ticks**: Single `1 px` dotted coordinate lines across the frame with exterior `#94a3b8` latitude/longitude tick labels in the dark margins.
 - **Vertical Colorbar**:
-  - Dedicated right margin featuring the continuous official NOAA RBTOP palette (+40°C down to -90°C) with `°C` label and calibrated temperature ticks.
+  - Dedicated right margin featuring the continuous official NOAA RBTOP palette (+40°C down to -105°C) with `°C` label and calibrated temperature ticks.
 
 ---
 
@@ -193,7 +183,7 @@ python himawari_philippines_sandwich.py --auto-download --visible --night-ir rbt
 | Argument | Type | Default | Description |
 | :--- | :---: | :---: | :--- |
 | `--crop-km` | float | **`1500.0`** | Storm crop width & height in kilometers (1,500 km optimal sweet spot) |
-| `--resolution`| float | **`750.0` / `500.0`** | Output grid spacing in meters (`750 m` storm-centered; `500 m` regional / `1000 m` PAR in `himawari_philippines_sandwich.py`) |
+| `--resolution`| float | **`750.0` / `750 m`** | Output grid spacing in meters (`750 m` regional & storm-centered / `1000 m` PAR in `himawari_philippines_sandwich.py`) |
 | `--view` | choice | `overview` | Storm-centered view (`overview`: 1500 km sweet spot, `zoomout`/`wide`: 2000 km, `detail`: 500 km, `both`, `all`) |
 | `--gif` | flag | `False` | Generate animated satellite GIF loop (renders frames in memory and outputs ONLY the `.gif` file) |
 | `--save-frames`| flag | `False` | When generating GIF, also save individual presentation PNG files to output folder |
@@ -219,6 +209,8 @@ python himawari_philippines_sandwich.py --auto-download --visible --night-ir rbt
 | `--poll-seconds` | int | `60` | Polling interval in seconds when `--watch` is enabled (`himawari_philippines_sandwich.py`) |
 | `--no-provinces` | flag | `False` | Disable Philippine provincial boundaries (`himawari_philippines_sandwich.py`) |
 | `--no-province-labels` | flag | `False` | Disable Philippine province dots & name labels (`himawari_philippines_sandwich.py`) |
+| `--theme` | choice | `dark` | Presentation frame theme: `'dark'` (`#0b131a` broadcast margins) or `'light'` (legacy white) |
+| `--no-logo` | flag | `False` | Omit circular brand logo from the dark header bar (`himawari_philippines_sandwich.py`) |
 | `--ir-band` | choice | `B13` | Clean infrared window band for RBTOP colorization (`B13` 10.4 µm or `B14` 11.2 µm) |
 | `--sza-day` | float | `85.0` | Solar Zenith Angle threshold for full daylight visible sandwich (degrees) |
 | `--sza-night` | float | `88.0` | Solar Zenith Angle threshold for pure infrared nighttime (degrees) |
