@@ -3,48 +3,6 @@
     "storm_id": "MONITORING_LPA01",
     "atcf_id": "LPA01",
     "init_date": "20261130",
-    "cycle": "00Z",
-    "model": "gdm_wncv3",
-    "unique_key": "MONITORING_LPA01_20261130T00Z",
-    "filename": "MONITORING_LPA01_20261130_00Z_gdm_wncv3.png",
-    "alt_filename": "MONITORING_LPA01_20261130_00Z_gdm_wncv3.png",
-    "is_monitoring": true,
-    "region": "EAST OF MINDANAO",
-    "basin": "WP",
-    "timestamp": "2026-11-30T07:58:52.367022+00:00"
-  },
-  {
-    "storm_id": "MONITORING_LPA01",
-    "atcf_id": "LPA01",
-    "init_date": "20261130",
-    "cycle": "00Z",
-    "model": "gdm_wnc_large",
-    "unique_key": "MONITORING_LPA01_20261130T00Z",
-    "filename": "MONITORING_LPA01_20261130_00Z_gdm_wnc_large.png",
-    "alt_filename": "MONITORING_LPA01_20261130_00Z_gdm_wnc_large.png",
-    "is_monitoring": true,
-    "region": "WEST OF PALAU",
-    "basin": "WP",
-    "timestamp": "2026-11-30T07:58:56.059382+00:00"
-  },
-  {
-    "storm_id": "MONITORING_LPA02",
-    "atcf_id": "LPA02",
-    "init_date": "20261130",
-    "cycle": "00Z",
-    "model": "gdm_wnc_large",
-    "unique_key": "MONITORING_LPA02_20261130T00Z",
-    "filename": "MONITORING_LPA02_20261130_00Z_gdm_wnc_large.png",
-    "alt_filename": "MONITORING_LPA02_20261130_00Z_gdm_wnc_large.png",
-    "is_monitoring": true,
-    "region": "SULU SEA",
-    "basin": "WP",
-    "timestamp": "2026-11-30T07:58:58.066336+00:00"
-  },
-  {
-    "storm_id": "MONITORING_LPA01",
-    "atcf_id": "LPA01",
-    "init_date": "20261130",
     "cycle": "06Z",
     "model": "gdm_wncv3",
     "unique_key": "MONITORING_LPA01_20261130T06Z",
@@ -306,5 +264,19 @@
     "region": "EAST OF MINDANAO",
     "basin": "WP",
     "timestamp": "2026-12-02T02:04:56.375234+00:00"
+  },
+  {
+    "storm_id": "MONITORING_LPA01",
+    "atcf_id": "LPA01",
+    "init_date": "20261202",
+    "cycle": "00Z",
+    "model": "gdm_wnc_large",
+    "unique_key": "MONITORING_LPA01_20261202T00Z",
+    "filename": "MONITORING_LPA01_20261202_00Z_gdm_wnc_large.png",
+    "alt_filename": "MONITORING_LPA01_20261202_00Z_gdm_wnc_large.png",
+    "is_monitoring": true,
+    "region": "EAST OF MINDANAO",
+    "basin": "WP",
+    "timestamp": "2026-12-02T08:01:32.442572+00:00"
   }
 ]
