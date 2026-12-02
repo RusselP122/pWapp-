@@ -4,6 +4,7 @@ import tailwindcss from "@tailwindcss/vite";
 import fs from 'fs';
 import path from 'path';
 import { exec } from 'child_process';
+import { compressDistAssets } from './scripts/compress-dist-assets.mjs';
 
 import handler from './api/fetch-gsmap.js';
 import capAlertsHandler from './api/cap-alerts.js';
@@ -100,11 +101,26 @@ function vercelApiPlugin() {
   }
 }
 
+function compressLargeDataAssetsPlugin() {
+  let resolvedOutDir = 'dist';
+  return {
+    name: 'compress-large-data-assets',
+    apply: 'build',
+    configResolved(config) {
+      resolvedOutDir = path.resolve(config.root, config.build.outDir);
+    },
+    closeBundle() {
+      compressDistAssets({ distDir: resolvedOutDir });
+    },
+  };
+}
+
 export default defineConfig({
   plugins: [
     react(),
     tailwindcss(),
     vercelApiPlugin(),
+    compressLargeDataAssetsPlugin(),
   ],
   build: {
     chunkSizeWarningLimit: 1500,

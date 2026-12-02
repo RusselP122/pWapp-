@@ -3,6 +3,7 @@ import assert from "node:assert/strict";
 import fs from "node:fs";
 import path from "node:path";
 import { fileURLToPath } from "node:url";
+import zlib from "node:zlib";
 
 import {
     BASINS,
@@ -14,6 +15,7 @@ import {
 } from "./spaghettiConfig.js";
 import {
     decodeObfuscatedData,
+    decodeObfuscatedDataAsync,
     parseCSV,
     haversineKm,
     splitAntimeridianSegment,
@@ -39,6 +41,27 @@ test("decodeObfuscatedData decodes numeric and string XOR keys", () => {
         Uint8Array.from(Buffer.from(sample, "utf8"), (b, i) => b ^ key[i % key.length])
     ).toString("base64");
     assert.equal(decodeObfuscatedData(encStr, "CalauanWeather2026"), sample);
+});
+
+test("decodeObfuscatedDataAsync decodes both plain and gzipped XOR payloads", async () => {
+    const sample = "init_time,track_id,sample,lat,lon\n2026-12-02 00:00:00,WP01,1,12.5,130.0\n";
+    const gz = zlib.gzipSync(Buffer.from(sample, "utf8"));
+
+    const encPlain = Buffer.from(
+        Uint8Array.from(Buffer.from(sample, "utf8"), (b) => b ^ 0xaa)
+    ).toString("base64");
+    assert.equal(await decodeObfuscatedDataAsync(encPlain, 0xaa), sample);
+
+    const encGzNum = Buffer.from(
+        Uint8Array.from(gz, (b) => b ^ 0xaa)
+    ).toString("base64");
+    assert.equal(await decodeObfuscatedDataAsync(encGzNum, 0xaa), sample);
+
+    const key = Buffer.from("CalauanWeather2026", "utf8");
+    const encGzStr = Buffer.from(
+        Uint8Array.from(gz, (b, i) => b ^ key[i % key.length])
+    ).toString("base64");
+    assert.equal(await decodeObfuscatedDataAsync(encGzStr, "CalauanWeather2026"), sample);
 });
 
 test("parseCSV strips BOM, comment headers, and handles CRLF", () => {

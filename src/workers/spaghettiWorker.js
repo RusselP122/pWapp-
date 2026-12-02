@@ -1,5 +1,5 @@
 import {
-    decodeObfuscatedData,
+    decodeObfuscatedDataAsync,
     analyzeEnsembleData,
 } from "../utils/spaghettiAnalysis.js";
 import { getDatasetConfig } from "../utils/spaghettiConfig.js";
@@ -8,7 +8,7 @@ import { getDatasetConfig } from "../utils/spaghettiConfig.js";
 // require zero network requests and zero re-decryption.
 const decodedCsvCache = new Map();
 
-self.onmessage = (e) => {
+self.onmessage = async (e) => {
     const { type, requestId, payload } = e.data;
 
     try {
@@ -46,9 +46,9 @@ self.onmessage = (e) => {
                 if (!encryptedCsv) {
                     throw new Error(`Missing encrypted CSV payload for ${cacheKey}`);
                 }
-                const csvText = decodeObfuscatedData(encryptedCsv, cfg.xorKey);
+                const csvText = await decodeObfuscatedDataAsync(encryptedCsv, cfg.xorKey);
                 const pairedCsvText = encryptedPaired
-                    ? decodeObfuscatedData(encryptedPaired, cfg.xorKey)
+                    ? await decodeObfuscatedDataAsync(encryptedPaired, cfg.xorKey)
                     : null;
                 cached = { csvText, pairedCsvText };
                 decodedCsvCache.set(cacheKey, cached);
@@ -79,9 +79,9 @@ self.onmessage = (e) => {
             for (const c of cycles) {
                 let cached = decodedCsvCache.get(c.cacheKey);
                 if (!cached) {
-                    const csvText = decodeObfuscatedData(c.encryptedCsv, cfg.xorKey);
+                    const csvText = await decodeObfuscatedDataAsync(c.encryptedCsv, cfg.xorKey);
                     const pairedCsvText = c.encryptedPaired
-                        ? decodeObfuscatedData(c.encryptedPaired, cfg.xorKey)
+                        ? await decodeObfuscatedDataAsync(c.encryptedPaired, cfg.xorKey)
                         : null;
                     cached = { csvText, pairedCsvText };
                     decodedCsvCache.set(c.cacheKey, cached);

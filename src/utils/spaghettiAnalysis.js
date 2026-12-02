@@ -41,8 +41,8 @@ function getNhcRadius(h) {
     return 0.1;
 }
 
-export function decodeObfuscatedData(base64Str, key = 0xAA) {
-    const binaryStr = atob(base64Str);
+function decryptObfuscatedBytes(base64Str, key = 0xAA) {
+    const binaryStr = atob(String(base64Str).trim());
     const len = binaryStr.length;
     const decryptedBytes = new Uint8Array(len);
     if (typeof key === "string") {
@@ -56,7 +56,34 @@ export function decodeObfuscatedData(base64Str, key = 0xAA) {
             decryptedBytes[i] = binaryStr.charCodeAt(i) ^ key;
         }
     }
+    return decryptedBytes;
+}
+
+function isGzipBytes(bytes) {
+    return bytes.length >= 2 && bytes[0] === 0x1f && bytes[1] === 0x8b;
+}
+
+export function decodeObfuscatedData(base64Str, key = 0xAA) {
+    const decryptedBytes = decryptObfuscatedBytes(base64Str, key);
     return new TextDecoder().decode(decryptedBytes);
+}
+
+/**
+ * Decodes XOR+Base64 obfuscated track data, transparently decompressing gzip
+ * payloads (0x1f 0x8b magic header) emitted by build-time asset optimization.
+ */
+export async function decodeObfuscatedDataAsync(base64Str, key = 0xAA) {
+    const decryptedBytes = decryptObfuscatedBytes(base64Str, key);
+    if (!isGzipBytes(decryptedBytes)) {
+        return new TextDecoder().decode(decryptedBytes);
+    }
+    if (typeof DecompressionStream === "undefined") {
+        throw new Error("Gzip decompression is not supported in this browser environment.");
+    }
+    const stream = new Blob([decryptedBytes])
+        .stream()
+        .pipeThrough(new DecompressionStream("gzip"));
+    return new Response(stream).text();
 }
 
 export function parseCSV(text) {

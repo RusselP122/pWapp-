@@ -4,6 +4,7 @@ import { MapContainer, TileLayer, LayersControl, useMap, ImageOverlay } from "re
 import L from "leaflet";
 import "leaflet/dist/leaflet.css";
 import { getStormDisplayName } from "../utils/stormNaming";
+import { decodeObfuscatedDataAsync } from "../utils/spaghettiAnalysis";
 import * as turf from "@turf/turf";
 
 const { BaseLayer, Overlay } = LayersControl;
@@ -200,23 +201,6 @@ const ResizeOnFullscreen = ({ isFullscreen }) => {
 
   return null;
 };
-
-// Helper to decode obfuscated base64 CSV data
-function decodeObfuscatedData(base64Str, key = 0xAA) {
-  const binaryStr = atob(base64Str);
-  const decryptedBytes = new Uint8Array(binaryStr.length);
-  if (typeof key === "string") {
-    const keyBytes = new TextEncoder().encode(key);
-    for (let i = 0; i < binaryStr.length; i++) {
-      decryptedBytes[i] = binaryStr.charCodeAt(i) ^ keyBytes[i % keyBytes.length];
-    }
-  } else {
-    for (let i = 0; i < binaryStr.length; i++) {
-      decryptedBytes[i] = binaryStr.charCodeAt(i) ^ key;
-    }
-  }
-  return new TextDecoder().decode(decryptedBytes);
-}
 
 // Helper to parse CSV data
 function parseCSV(text) {
@@ -2827,8 +2811,8 @@ const Cyclone = () => {
         if (!res.ok) throw new Error("fnv3p2_latest.dat not found");
         return res.text();
       })
-      .then((encCsv) => {
-        const csvText = decodeObfuscatedData(encCsv, 0xAA);
+      .then(async (encCsv) => {
+        const csvText = await decodeObfuscatedDataAsync(encCsv, 0xAA);
         const { rows } = parseCSV(csvText);
 
         // Group by (track_id, sample)
@@ -2888,8 +2872,8 @@ const Cyclone = () => {
         if (!res.ok) throw new Error("fnv3p2_paired_latest.dat not found");
         return res.text();
       })
-      .then((encCsv) => {
-        const csvText = decodeObfuscatedData(encCsv, 0xAA);
+      .then(async (encCsv) => {
+        const csvText = await decodeObfuscatedDataAsync(encCsv, 0xAA);
         const { rows } = parseCSV(csvText);
 
         // Group by track_id
