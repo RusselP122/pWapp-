@@ -277,7 +277,7 @@
     "is_monitoring": true,
     "region": "WEST PHILIPPINE SEA",
     "basin": "WP",
-    "timestamp": "2026-12-02T01:39:00.454483+00:00"
+    "timestamp": "2026-12-02T02:04:52.239162+00:00"
   },
   {
     "storm_id": "MONITORING_LPA01",
@@ -291,7 +291,7 @@
     "is_monitoring": true,
     "region": "EAST OF MINDANAO",
     "basin": "WP",
-    "timestamp": "2026-12-02T01:39:01.756890+00:00"
+    "timestamp": "2026-12-02T02:04:53.291949+00:00"
   },
   {
     "storm_id": "MONITORING_LPA01",
@@ -305,6 +305,6 @@
     "is_monitoring": true,
     "region": "EAST OF MINDANAO",
     "basin": "WP",
-    "timestamp": "2026-12-02T01:39:05.419683+00:00"
+    "timestamp": "2026-12-02T02:04:56.375234+00:00"
   }
 ]
