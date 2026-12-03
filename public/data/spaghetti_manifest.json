@@ -207,6 +207,20 @@
     "is_monitoring": true,
     "region": "SOUTH CHINA SEA",
     "basin": "WP",
-    "timestamp": "2026-12-03T06:59:53.709831+00:00"
+    "timestamp": "2026-12-03T07:32:38.522296+00:00"
+  },
+  {
+    "storm_id": "MONITORING_LPA01",
+    "atcf_id": "LPA01",
+    "init_date": "20261203",
+    "cycle": "00Z",
+    "model": "gdm_wnc_large",
+    "unique_key": "MONITORING_LPA01_20261203T00Z",
+    "filename": "MONITORING_LPA01_20261203_00Z_gdm_wnc_large.png",
+    "alt_filename": "MONITORING_LPA01_20261203_00Z_gdm_wnc_large.png",
+    "is_monitoring": true,
+    "region": "SULU SEA",
+    "basin": "WP",
+    "timestamp": "2026-12-03T07:32:41.828483+00:00"
   }
 ]
