@@ -3,34 +3,6 @@
     "storm_id": "MONITORING_LPA01",
     "atcf_id": "LPA01",
     "init_date": "20261201",
-    "cycle": "00Z",
-    "model": "gdm_wncv3",
-    "unique_key": "MONITORING_LPA01_20261201T00Z",
-    "filename": "MONITORING_LPA01_20261201_00Z_gdm_wncv3.png",
-    "alt_filename": "MONITORING_LPA01_20261201_00Z_gdm_wncv3.png",
-    "is_monitoring": true,
-    "region": "PHILIPPINE SEA",
-    "basin": "WP",
-    "timestamp": "2026-12-01T07:27:07.652654+00:00"
-  },
-  {
-    "storm_id": "MONITORING_LPA01",
-    "atcf_id": "LPA01",
-    "init_date": "20261201",
-    "cycle": "00Z",
-    "model": "gdm_wnc_large",
-    "unique_key": "MONITORING_LPA01_20261201T00Z",
-    "filename": "MONITORING_LPA01_20261201_00Z_gdm_wnc_large.png",
-    "alt_filename": "MONITORING_LPA01_20261201_00Z_gdm_wnc_large.png",
-    "is_monitoring": true,
-    "region": "SULU SEA",
-    "basin": "WP",
-    "timestamp": "2026-12-01T07:27:10.303910+00:00"
-  },
-  {
-    "storm_id": "MONITORING_LPA01",
-    "atcf_id": "LPA01",
-    "init_date": "20261201",
     "cycle": "06Z",
     "model": "gdm_wncv3",
     "unique_key": "MONITORING_LPA01_20261201T06Z",
@@ -222,5 +194,31 @@
     "region": "SULU SEA",
     "basin": "WP",
     "timestamp": "2026-12-03T07:32:41.828483+00:00"
+  },
+  {
+    "storm_id": "WP92",
+    "atcf_id": "92W",
+    "storm_name": null,
+    "basin": "WP",
+    "init_date": "20261203",
+    "cycle": "06Z",
+    "model": "gdm_wncv3",
+    "unique_key": "WP92_20261203T06Z",
+    "filename": "WP92_20261203_06Z_gdm_wncv3.png",
+    "alt_filename": "WP92_20261203_06Z_gdm_wncv3.png",
+    "timestamp": "2026-12-03T13:18:25.943538+00:00"
+  },
+  {
+    "storm_id": "WP92",
+    "atcf_id": "92W",
+    "storm_name": null,
+    "basin": "WP",
+    "init_date": "20261203",
+    "cycle": "06Z",
+    "model": "gdm_wnc_large",
+    "unique_key": "WP92_20261203T06Z",
+    "filename": "WP92_20261203_06Z_gdm_wnc_large.png",
+    "alt_filename": "WP92_20261203_06Z_gdm_wnc_large.png",
+    "timestamp": "2026-12-03T13:18:29.968796+00:00"
   }
 ]
