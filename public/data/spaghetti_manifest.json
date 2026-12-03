@@ -2,48 +2,6 @@
   {
     "storm_id": "MONITORING_LPA01",
     "atcf_id": "LPA01",
-    "init_date": "20261130",
-    "cycle": "18Z",
-    "model": "gdm_wncv3",
-    "unique_key": "MONITORING_LPA01_20261130T18Z",
-    "filename": "MONITORING_LPA01_20261130_18Z_gdm_wncv3.png",
-    "alt_filename": "MONITORING_LPA01_20261130_18Z_gdm_wncv3.png",
-    "is_monitoring": true,
-    "region": "EAST OF MINDANAO",
-    "basin": "WP",
-    "timestamp": "2026-12-01T01:50:32.605186+00:00"
-  },
-  {
-    "storm_id": "MONITORING_LPA01",
-    "atcf_id": "LPA01",
-    "init_date": "20261130",
-    "cycle": "18Z",
-    "model": "gdm_wnc_large",
-    "unique_key": "MONITORING_LPA01_20261130T18Z",
-    "filename": "MONITORING_LPA01_20261130_18Z_gdm_wnc_large.png",
-    "alt_filename": "MONITORING_LPA01_20261130_18Z_gdm_wnc_large.png",
-    "is_monitoring": true,
-    "region": "SULU SEA",
-    "basin": "WP",
-    "timestamp": "2026-12-01T01:50:36.936628+00:00"
-  },
-  {
-    "storm_id": "MONITORING_LPA02",
-    "atcf_id": "LPA02",
-    "init_date": "20261130",
-    "cycle": "18Z",
-    "model": "gdm_wnc_large",
-    "unique_key": "MONITORING_LPA02_20261130T18Z",
-    "filename": "MONITORING_LPA02_20261130_18Z_gdm_wnc_large.png",
-    "alt_filename": "MONITORING_LPA02_20261130_18Z_gdm_wnc_large.png",
-    "is_monitoring": true,
-    "region": "WEST OF PALAU",
-    "basin": "WP",
-    "timestamp": "2026-12-01T01:50:38.462126+00:00"
-  },
-  {
-    "storm_id": "MONITORING_LPA01",
-    "atcf_id": "LPA01",
     "init_date": "20261201",
     "cycle": "00Z",
     "model": "gdm_wncv3",
@@ -235,6 +193,20 @@
     "is_monitoring": true,
     "region": "SULU SEA",
     "basin": "WP",
-    "timestamp": "2026-12-03T03:13:36.360010+00:00"
+    "timestamp": "2026-12-03T06:59:56.459838+00:00"
+  },
+  {
+    "storm_id": "MONITORING_LPA01",
+    "atcf_id": "LPA01",
+    "init_date": "20261203",
+    "cycle": "00Z",
+    "model": "gdm_wncv3",
+    "unique_key": "MONITORING_LPA01_20261203T00Z",
+    "filename": "MONITORING_LPA01_20261203_00Z_gdm_wncv3.png",
+    "alt_filename": "MONITORING_LPA01_20261203_00Z_gdm_wncv3.png",
+    "is_monitoring": true,
+    "region": "SOUTH CHINA SEA",
+    "basin": "WP",
+    "timestamp": "2026-12-03T06:59:53.709831+00:00"
   }
 ]
