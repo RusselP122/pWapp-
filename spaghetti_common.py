@@ -825,7 +825,7 @@ def compute_ph_landfalls(track_dfs, total_members, init_dt, ctrl_df=None, mean_d
     elif effective_total in (999, 1000):
         effective_total = 1000
 
-    if n_hits == 0 and ctrl_hit is None:
+    if n_hits == 0 and ctrl_hit is None and ens_mean_hit is None:
         return {
             'has_landfall': False,
             'landfalling_count': 0,
@@ -835,10 +835,11 @@ def compute_ph_landfalls(track_dfs, total_members, init_dt, ctrl_df=None, mean_d
             'top_places': [],
             'cat_dist': [],
             'ctrl_hit': None,
-            'ens_mean_hit': ens_mean_hit,
+            'ens_mean_hit': None,
             'n_offshore': effective_total,
             'offshore_str': "100%",
             'offshore_val': 100.0,
+            'show_offshore_row': True,
         }
 
     raw_lf_pct, lf_pct_str = format_percentage(n_hits, effective_total)
@@ -860,7 +861,7 @@ def compute_ph_landfalls(track_dfs, total_members, init_dt, ctrl_df=None, mean_d
     )
     timing_label = "MOST LIKELY" if is_high_percentage_landfall else "TIMING (IF LANDFALL)"
 
-    eval_hits = landfalls if landfalls else [ctrl_hit]
+    eval_hits = landfalls if landfalls else ([ctrl_hit] if ctrl_hit is not None else [ens_mean_hit])
     leads = [h['lead_h'] for h in eval_hits]
     med_lead = float(np.median(leads))
     p25_lead = float(np.percentile(leads, 25))
@@ -895,7 +896,10 @@ def compute_ph_landfalls(track_dfs, total_members, init_dt, ctrl_df=None, mean_d
 
     prov_counter = Counter([h['prov'].upper() for h in landfalls])
     n_offshore = max(0, effective_total - n_hits)
-    has_offshore_row = n_offshore > 0
+    ref_hit = ctrl_hit if ctrl_hit is not None else ens_mean_hit
+    ref_is_control = ctrl_hit is not None
+    # Suppress the offshore "NO PH LANDFALL" row whenever the featured track (paired or mean) hits PH
+    has_offshore_row = (n_offshore > 0) and (ref_hit is None)
     max_prov_slots = 4 if has_offshore_row else 5
 
     top_places = []
@@ -908,30 +912,33 @@ def compute_ph_landfalls(track_dfs, total_members, init_dt, ctrl_df=None, mean_d
             'pct_str': p_str,
             'cnt': cnt,
             'is_control': False,
+            'is_mean': False,
         })
 
-    if ctrl_hit is not None:
-        c_prov = ctrl_hit['prov'].upper()
-        c_muni = ctrl_hit['muni'].upper()
-        ctrl_matched = False
+    if ref_hit is not None:
+        r_prov = ref_hit['prov'].upper()
+        r_muni = ref_hit['muni'].upper()
+        ref_matched = False
         for item in top_places:
-            if item['prov'] == c_prov:
-                item['is_control'] = True
-                item['place'] = f"{c_prov} (★ {c_muni})"
-                ctrl_matched = True
+            if item['prov'] == r_prov:
+                item['is_control'] = ref_is_control
+                item['is_mean'] = not ref_is_control
+                item['place'] = f"{r_prov} (★ {r_muni})"
+                ref_matched = True
                 break
-        if not ctrl_matched:
-            c_cnt = prov_counter.get(c_prov, 0)
-            c_pct_val, c_pct_str = format_percentage(c_cnt, effective_total)
-            ctrl_entry = {
-                'place': f"★ {c_muni}, {c_prov}",
-                'prov': c_prov,
-                'pct_val': c_pct_val,
-                'pct_str': c_pct_str if c_cnt > 0 else "TRACK",
-                'cnt': c_cnt,
-                'is_control': True,
+        if not ref_matched:
+            r_cnt = prov_counter.get(r_prov, 0)
+            r_pct_val, r_pct_str = format_percentage(r_cnt, effective_total)
+            ref_entry = {
+                'place': f"★ {r_muni}, {r_prov}",
+                'prov': r_prov,
+                'pct_val': r_pct_val,
+                'pct_str': r_pct_str if r_cnt > 0 else ("TRACK" if ref_is_control else "MEAN"),
+                'cnt': r_cnt,
+                'is_control': ref_is_control,
+                'is_mean': not ref_is_control,
             }
-            top_places = top_places[: max_prov_slots - 1] + [ctrl_entry]
+            top_places = top_places[: max_prov_slots - 1] + [ref_entry]
 
     cat_defs = [
         ('TD', 0, 34, '#38bdf8'),
@@ -974,6 +981,7 @@ def compute_ph_landfalls(track_dfs, total_members, init_dt, ctrl_df=None, mean_d
         'n_offshore': n_offshore,
         'offshore_str': offshore_str,
         'offshore_val': offshore_val,
+        'show_offshore_row': has_offshore_row,
     }
 
 

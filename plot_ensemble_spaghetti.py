@@ -1195,17 +1195,22 @@ def plot_model_tracks(
 
         ax_card1.text(0.515, 0.785, "WHERE", fontsize=6.8, weight='bold', color='#94a3b8', transform=ax_card1.transAxes)
         ctrl_hit = lf_info.get('ctrl_hit')
-        if not has_control:
-            ax_card1.text(0.945, 0.785, "TRACK: NONE", fontsize=6.2, weight='heavy', color='#64748b', ha='right', transform=ax_card1.transAxes)
-        elif ctrl_hit:
-            ctrl_short = _truncate_place_label(ctrl_hit['muni'].upper(), 16)
-            ax_card1.text(0.945, 0.785, f"★ TRACK: {ctrl_short}", fontsize=6.2, weight='heavy', color='#facc15', ha='right', transform=ax_card1.transAxes)
+        ens_mean_hit = lf_info.get('ens_mean_hit')
+        if has_control:
+            if ctrl_hit:
+                ctrl_short = _truncate_place_label(ctrl_hit['muni'].upper(), 16)
+                ax_card1.text(0.945, 0.785, f"★ TRACK: {ctrl_short}", fontsize=6.2, weight='heavy', color='#facc15', ha='right', transform=ax_card1.transAxes)
+            else:
+                ax_card1.text(0.945, 0.785, "TRACK: OFFSHORE", fontsize=6.2, weight='heavy', color='#64748b', ha='right', transform=ax_card1.transAxes)
+        elif ens_mean_hit:
+            mean_short = _truncate_place_label(ens_mean_hit['muni'].upper(), 16)
+            ax_card1.text(0.945, 0.785, f"★ MEAN: {mean_short}", fontsize=6.2, weight='heavy', color='#38bdf8', ha='right', transform=ax_card1.transAxes)
         else:
-            ax_card1.text(0.945, 0.785, "TRACK: OFFSHORE", fontsize=6.2, weight='heavy', color='#64748b', ha='right', transform=ax_card1.transAxes)
+            ax_card1.text(0.945, 0.785, "MEAN: OFFSHORE", fontsize=6.2, weight='heavy', color='#64748b', ha='right', transform=ax_card1.transAxes)
 
         places_to_show = lf_info['top_places']
         n_offshore = lf_info['n_offshore']
-        has_offshore = n_offshore > 0
+        has_offshore = lf_info.get('show_offshore_row', n_offshore > 0)
         total_rows = len(places_to_show) + (1 if has_offshore else 0)
 
         bar_w = 0.430
@@ -1219,19 +1224,20 @@ def plot_model_tracks(
             pct_val = item['pct_val']
             pct_str = item['pct_str']
             is_ctrl = item.get('is_control', False)
+            is_mean = item.get('is_mean', False)
+            # Paired track uses gold (#facc15); ensemble mean track uses sky cyan (#38bdf8)
+            highlight_col = '#facc15' if is_ctrl else ('#38bdf8' if is_mean else None)
 
-            if is_ctrl:
-                ax_card1.text(0.515, y_pos, place_name, fontsize=f_sz, weight='heavy', color='#facc15', transform=ax_card1.transAxes)
-                ax_card1.text(
-                    0.945, y_pos, f"{pct_str} ★" if not pct_str.endswith('★') and pct_str != 'TRACK' else pct_str,
-                    fontsize=f_sz + 0.1, weight='heavy', color='#facc15', ha='right', transform=ax_card1.transAxes,
-                )
+            if highlight_col:
+                right_lbl = f"{pct_str} ★" if not pct_str.endswith('★') and pct_str not in ('TRACK', 'MEAN') else pct_str
+                ax_card1.text(0.515, y_pos, place_name, fontsize=f_sz, weight='heavy', color=highlight_col, transform=ax_card1.transAxes)
+                ax_card1.text(0.945, y_pos, right_lbl, fontsize=f_sz + 0.1, weight='heavy', color=highlight_col, ha='right', transform=ax_card1.transAxes)
             else:
                 ax_card1.text(0.515, y_pos, place_name, fontsize=f_sz, weight='heavy', color='#f1f5f9', transform=ax_card1.transAxes)
                 ax_card1.text(0.945, y_pos, pct_str, fontsize=f_sz + 0.1, weight='bold', color='#ffffff', ha='right', transform=ax_card1.transAxes)
 
             ax_card1.add_patch(mpatches.Rectangle((0.515, y_pos - h_bar - 0.012), bar_w, h_bar, transform=ax_card1.transAxes, facecolor='#1e293b', edgecolor='none'))
-            ax_card1.add_patch(mpatches.Rectangle((0.515, y_pos - h_bar - 0.012), bar_w * (pct_val / 100.0), h_bar, transform=ax_card1.transAxes, facecolor='#facc15' if is_ctrl else '#ffffff', edgecolor='none'))
+            ax_card1.add_patch(mpatches.Rectangle((0.515, y_pos - h_bar - 0.012), bar_w * (pct_val / 100.0), h_bar, transform=ax_card1.transAxes, facecolor=highlight_col or '#ffffff', edgecolor='none'))
             y_pos -= y_step
 
         if has_offshore:
