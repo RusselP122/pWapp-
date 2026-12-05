@@ -3,20 +3,6 @@
     "storm_id": "MONITORING_LPA01",
     "atcf_id": "LPA01",
     "init_date": "20261202",
-    "cycle": "12Z",
-    "model": "gdm_wncv3",
-    "unique_key": "MONITORING_LPA01_20261202T12Z",
-    "filename": "MONITORING_LPA01_20261202_12Z_gdm_wncv3.png",
-    "alt_filename": "MONITORING_LPA01_20261202_12Z_gdm_wncv3.png",
-    "is_monitoring": true,
-    "region": "PHILIPPINE SEA",
-    "basin": "WP",
-    "timestamp": "2026-12-02T22:22:00.998430+00:00"
-  },
-  {
-    "storm_id": "MONITORING_LPA01",
-    "atcf_id": "LPA01",
-    "init_date": "20261202",
     "cycle": "18Z",
     "model": "gdm_wnc_large",
     "unique_key": "MONITORING_LPA01_20261202T18Z",
@@ -158,5 +144,31 @@
     "filename": "WP92_20261204_18Z_gdm_wnc_large.png",
     "alt_filename": "WP92_20261204_18Z_gdm_wnc_large.png",
     "timestamp": "2026-12-05T02:26:37.541375+00:00"
+  },
+  {
+    "storm_id": "WP92",
+    "atcf_id": "92W",
+    "storm_name": null,
+    "basin": "WP",
+    "init_date": "20261205",
+    "cycle": "00Z",
+    "model": "gdm_wncv3",
+    "unique_key": "WP92_20261205T00Z",
+    "filename": "WP92_20261205_00Z_gdm_wncv3.png",
+    "alt_filename": "WP92_20261205_00Z_gdm_wncv3.png",
+    "timestamp": "2026-12-05T07:29:24.647940+00:00"
+  },
+  {
+    "storm_id": "WP92",
+    "atcf_id": "92W",
+    "storm_name": null,
+    "basin": "WP",
+    "init_date": "20261205",
+    "cycle": "00Z",
+    "model": "gdm_wnc_large",
+    "unique_key": "WP92_20261205T00Z",
+    "filename": "WP92_20261205_00Z_gdm_wnc_large.png",
+    "alt_filename": "WP92_20261205_00Z_gdm_wnc_large.png",
+    "timestamp": "2026-12-05T07:29:30.563245+00:00"
   }
 ]
