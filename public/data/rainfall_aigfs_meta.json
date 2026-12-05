@@ -1,8 +1,8 @@
 {
   "model": "NOAA AIGFS",
   "source": "NOAA NCEP NOMADS",
-  "generated_at": "2026-12-05 03:09 AM",
-  "run_time": "2026-12-04 18:00 UTC",
+  "generated_at": "2026-12-05 12:40 PM",
+  "run_time": "2026-12-05 06:00 UTC",
   "animation_frames": [
     "aigfs_daily_1",
     "aigfs_daily_2",
