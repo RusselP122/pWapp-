@@ -2,20 +2,6 @@
   {
     "storm_id": "MONITORING_LPA01",
     "atcf_id": "LPA01",
-    "init_date": "20261202",
-    "cycle": "18Z",
-    "model": "gdm_wnc_large",
-    "unique_key": "MONITORING_LPA01_20261202T18Z",
-    "filename": "MONITORING_LPA01_20261202_18Z_gdm_wnc_large.png",
-    "alt_filename": "MONITORING_LPA01_20261202_18Z_gdm_wnc_large.png",
-    "is_monitoring": true,
-    "region": "SULU SEA",
-    "basin": "WP",
-    "timestamp": "2026-12-03T06:59:56.459838+00:00"
-  },
-  {
-    "storm_id": "MONITORING_LPA01",
-    "atcf_id": "LPA01",
     "init_date": "20261203",
     "cycle": "00Z",
     "model": "gdm_wncv3",
@@ -170,5 +156,31 @@
     "filename": "WP92_20261205_00Z_gdm_wnc_large.png",
     "alt_filename": "WP92_20261205_00Z_gdm_wnc_large.png",
     "timestamp": "2026-12-05T08:38:54.070723+00:00"
+  },
+  {
+    "storm_id": "WP92",
+    "atcf_id": "92W",
+    "storm_name": null,
+    "basin": "WP",
+    "init_date": "20261205",
+    "cycle": "06Z",
+    "model": "gdm_wncv3",
+    "unique_key": "WP92_20261205T06Z",
+    "filename": "WP92_20261205_06Z_gdm_wncv3.png",
+    "alt_filename": "WP92_20261205_06Z_gdm_wncv3.png",
+    "timestamp": "2026-12-05T13:27:20.105187+00:00"
+  },
+  {
+    "storm_id": "WP92",
+    "atcf_id": "92W",
+    "storm_name": null,
+    "basin": "WP",
+    "init_date": "20261205",
+    "cycle": "06Z",
+    "model": "gdm_wnc_large",
+    "unique_key": "WP92_20261205T06Z",
+    "filename": "WP92_20261205_06Z_gdm_wnc_large.png",
+    "alt_filename": "WP92_20261205_06Z_gdm_wnc_large.png",
+    "timestamp": "2026-12-05T13:27:22.343091+00:00"
   }
 ]
