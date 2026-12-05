@@ -3,20 +3,6 @@
     "storm_id": "MONITORING_LPA01",
     "atcf_id": "LPA01",
     "init_date": "20261202",
-    "cycle": "00Z",
-    "model": "gdm_wnc_large",
-    "unique_key": "MONITORING_LPA01_20261202T00Z",
-    "filename": "MONITORING_LPA01_20261202_00Z_gdm_wnc_large.png",
-    "alt_filename": "MONITORING_LPA01_20261202_00Z_gdm_wnc_large.png",
-    "is_monitoring": true,
-    "region": "EAST OF MINDANAO",
-    "basin": "WP",
-    "timestamp": "2026-12-02T08:01:32.442572+00:00"
-  },
-  {
-    "storm_id": "MONITORING_LPA01",
-    "atcf_id": "LPA01",
-    "init_date": "20261202",
     "cycle": "12Z",
     "model": "gdm_wncv3",
     "unique_key": "MONITORING_LPA01_20261202T12Z",
@@ -146,5 +132,31 @@
     "filename": "WP92_20261204_12Z_gdm_wnc_large.png",
     "alt_filename": "WP92_20261204_12Z_gdm_wnc_large.png",
     "timestamp": "2026-12-04T20:43:04.067551+00:00"
+  },
+  {
+    "storm_id": "WP92",
+    "atcf_id": "92W",
+    "storm_name": null,
+    "basin": "WP",
+    "init_date": "20261204",
+    "cycle": "18Z",
+    "model": "gdm_wncv3",
+    "unique_key": "WP92_20261204T18Z",
+    "filename": "WP92_20261204_18Z_gdm_wncv3.png",
+    "alt_filename": "WP92_20261204_18Z_gdm_wncv3.png",
+    "timestamp": "2026-12-05T02:26:34.539739+00:00"
+  },
+  {
+    "storm_id": "WP92",
+    "atcf_id": "92W",
+    "storm_name": null,
+    "basin": "WP",
+    "init_date": "20261204",
+    "cycle": "18Z",
+    "model": "gdm_wnc_large",
+    "unique_key": "WP92_20261204T18Z",
+    "filename": "WP92_20261204_18Z_gdm_wnc_large.png",
+    "alt_filename": "WP92_20261204_18Z_gdm_wnc_large.png",
+    "timestamp": "2026-12-05T02:26:37.541375+00:00"
   }
 ]
