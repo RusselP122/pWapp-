@@ -5,32 +5,6 @@
     "storm_name": null,
     "basin": "WP",
     "init_date": "20261203",
-    "cycle": "06Z",
-    "model": "gdm_wncv3",
-    "unique_key": "WP92_20261203T06Z",
-    "filename": "WP92_20261203_06Z_gdm_wncv3.png",
-    "alt_filename": "WP92_20261203_06Z_gdm_wncv3.png",
-    "timestamp": "2026-12-03T13:18:25.943538+00:00"
-  },
-  {
-    "storm_id": "WP92",
-    "atcf_id": "92W",
-    "storm_name": null,
-    "basin": "WP",
-    "init_date": "20261203",
-    "cycle": "06Z",
-    "model": "gdm_wnc_large",
-    "unique_key": "WP92_20261203T06Z",
-    "filename": "WP92_20261203_06Z_gdm_wnc_large.png",
-    "alt_filename": "WP92_20261203_06Z_gdm_wnc_large.png",
-    "timestamp": "2026-12-03T13:18:29.968796+00:00"
-  },
-  {
-    "storm_id": "WP92",
-    "atcf_id": "92W",
-    "storm_name": null,
-    "basin": "WP",
-    "init_date": "20261203",
     "cycle": "12Z",
     "model": "gdm_wncv3",
     "unique_key": "WP92_20261203T12Z",
@@ -180,5 +154,31 @@
     "filename": "WP92_20261206_06Z_gdm_wnc_large.png",
     "alt_filename": "WP92_20261206_06Z_gdm_wnc_large.png",
     "timestamp": "2026-12-06T13:42:59.099759+00:00"
+  },
+  {
+    "storm_id": "WP92",
+    "atcf_id": "92W",
+    "storm_name": null,
+    "basin": "WP",
+    "init_date": "20261206",
+    "cycle": "12Z",
+    "model": "gdm_wncv3",
+    "unique_key": "WP92_20261206T12Z",
+    "filename": "WP92_20261206_12Z_gdm_wncv3.png",
+    "alt_filename": "WP92_20261206_12Z_gdm_wncv3.png",
+    "timestamp": "2026-12-06T20:22:38.576314+00:00"
+  },
+  {
+    "storm_id": "WP92",
+    "atcf_id": "92W",
+    "storm_name": null,
+    "basin": "WP",
+    "init_date": "20261206",
+    "cycle": "12Z",
+    "model": "gdm_wnc_large",
+    "unique_key": "WP92_20261206T12Z",
+    "filename": "WP92_20261206_12Z_gdm_wnc_large.png",
+    "alt_filename": "WP92_20261206_12Z_gdm_wnc_large.png",
+    "timestamp": "2026-12-06T20:22:48.446028+00:00"
   }
 ]
