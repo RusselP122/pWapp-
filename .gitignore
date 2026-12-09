@@ -72,3 +72,5 @@ generate_beaver_supermoon.py
 plot_storm_outlook.py
 model_comparison_temp_anomaly.py
 weather_map.py
+generate_2026_wrapped.py
+generate_enso_2026_video.py

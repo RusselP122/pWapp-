@@ -20,7 +20,8 @@ import {
   X,
   Database,
   Keyboard,
-  Download
+  Download,
+  Loader2
 } from "lucide-react";
 import TCTrackMap from "./TCTrackMap";
 
@@ -69,6 +70,24 @@ const toPhstLabel = (modelTime) => {
   let hour12 = phHour24 % 12;
   if (hour12 === 0) hour12 = 12;
 
+  const minuteStr = String(utcMinute).padStart(2, "0");
+  return `${hour12}:${minuteStr} ${period}`;
+};
+
+// Convert a model time string like "YYYY-MM-DDTHHMMSS" (UTC) to compact PHST (e.g. "2 AM", "2:30 PM")
+const toPhstShortLabel = (modelTime) => {
+  const timePart = modelTime.split("T")[1] || "000000"; // HHMMSS
+  const utcHour = parseInt(timePart.slice(0, 2), 10);
+  const utcMinute = parseInt(timePart.slice(2, 4), 10);
+
+  const phHour24 = (utcHour + 8) % 24;
+  const period = phHour24 >= 12 ? "PM" : "AM";
+  let hour12 = phHour24 % 12;
+  if (hour12 === 0) hour12 = 12;
+
+  if (utcMinute === 0) {
+    return `${hour12} ${period}`;
+  }
   const minuteStr = String(utcMinute).padStart(2, "0");
   return `${hour12}:${minuteStr} ${period}`;
 };
@@ -191,6 +210,7 @@ const FORECAST_OPTIONS = FORECAST_DATES.flatMap((dateStr) =>
 const Forecast = () => {
   const [availableIds, setAvailableIds] = useState([]);
   const [resolvedSrcs, setResolvedSrcs] = useState({});
+  const [isLoadingCycles, setIsLoadingCycles] = useState(true);
   const cycleScrollRef = useRef(null);
   const [canScrollCycleLeft, setCanScrollCycleLeft] = useState(false);
   const [canScrollCycleRight, setCanScrollCycleRight] = useState(false);
@@ -334,16 +354,52 @@ const Forecast = () => {
 
   // Probe available images in local assets with alternate format fallback
   useEffect(() => {
-    const probeAvailableImages = () => {
+    let cancelled = false;
+    let activeRunId = 0;
+
+    const probeAvailableImages = (showLoader = false) => {
+      activeRunId += 1;
+      const runId = activeRunId;
+      if (showLoader) {
+        setIsLoadingCycles(true);
+      }
+
+      const totalOptions = FORECAST_OPTIONS.length;
+      if (totalOptions === 0) {
+        if (showLoader && !cancelled) {
+          setIsLoadingCycles(false);
+        }
+        return;
+      }
+
+      let settledCount = 0;
+      const markSettled = () => {
+        settledCount += 1;
+        if (!cancelled && runId === activeRunId && settledCount >= totalOptions) {
+          setIsLoadingCycles(false);
+        }
+      };
+
       FORECAST_OPTIONS.forEach((opt) => {
         const img = new Image();
         let triedAlt = false;
+        let done = false;
+
+        const finish = () => {
+          if (!done) {
+            done = true;
+            markSettled();
+          }
+        };
 
         img.onload = () => {
-          setResolvedSrcs((prev) => ({ ...prev, [opt.id]: img.src }));
-          setAvailableIds((prev) =>
-            prev.includes(opt.id) ? prev : [...prev, opt.id]
-          );
+          if (!cancelled) {
+            setResolvedSrcs((prev) => ({ ...prev, [opt.id]: img.src }));
+            setAvailableIds((prev) =>
+              prev.includes(opt.id) ? prev : [...prev, opt.id]
+            );
+          }
+          finish();
         };
 
         img.onerror = () => {
@@ -352,26 +408,34 @@ const Forecast = () => {
             img.src = opt.altSrc;
             return;
           }
-          setAvailableIds((prev) => prev.filter((id) => id !== opt.id));
+          if (!cancelled) {
+            setAvailableIds((prev) => prev.filter((id) => id !== opt.id));
+          }
+          finish();
         };
 
         img.src = opt.imageSrc;
       });
     };
 
-    probeAvailableImages();
+    probeAvailableImages(true);
+
+    const handleFocus = () => {
+      probeAvailableImages(false);
+    };
 
     const handleVisibilityChange = () => {
       if (document.visibilityState === "visible") {
-        probeAvailableImages();
+        probeAvailableImages(false);
       }
     };
 
-    window.addEventListener("focus", probeAvailableImages);
+    window.addEventListener("focus", handleFocus);
     document.addEventListener("visibilitychange", handleVisibilityChange);
 
     return () => {
-      window.removeEventListener("focus", probeAvailableImages);
+      cancelled = true;
+      window.removeEventListener("focus", handleFocus);
       document.removeEventListener("visibilitychange", handleVisibilityChange);
     };
   }, []);
@@ -429,7 +493,7 @@ const Forecast = () => {
       el.removeEventListener("scroll", checkCycleScroll);
       window.removeEventListener("resize", checkCycleScroll);
     };
-  }, [timelineConfigs]);
+  }, [timelineConfigs, isLoadingCycles]);
 
   // Keep latest card (15-Day Longrange) strictly visible at the beginning without left-edge clipping
   useEffect(() => {
@@ -743,12 +807,18 @@ const Forecast = () => {
         )}
 
         {/* Timeline selecting slider nodes (replacing old dropdown) */}
-        {timelineConfigs.length > 0 ? (
+        {(isLoadingCycles || timelineConfigs.length > 0) ? (
           <div className="flex flex-col gap-2 relative">
             <div className="flex items-center justify-between pl-1 pr-1">
               <span className="text-[10px] uppercase font-black tracking-widest text-slate-500 flex items-center gap-1.5">
                 <Calendar className="w-3.5 h-3.5 text-cyan-400" />
                 <span>Select Model Run Cycle</span>
+                {isLoadingCycles && (
+                  <span className="inline-flex items-center gap-1 text-[10px] font-bold normal-case tracking-normal text-cyan-400 bg-cyan-500/10 border border-cyan-500/20 px-2 py-0.5 rounded-full ml-1">
+                    <Loader2 className="w-3 h-3 animate-spin" />
+                    <span>Loading...</span>
+                  </span>
+                )}
               </span>
               {(canScrollCycleLeft || canScrollCycleRight) && (
                 <div className="flex items-center gap-1">
@@ -798,28 +868,44 @@ const Forecast = () => {
                 style={{ overflowAnchor: "none" }}
                 className="flex overflow-x-auto gap-2 sm:gap-2.5 custom-scroll px-1.5 py-1.5 w-full overscroll-x-contain snap-x scroll-px-1.5"
               >
-                {timelineConfigs.map((opt) => {
-                  const isActive = (activeConfigId === opt.configId);
-                  const cycleText = opt.label.substring(opt.label.indexOf('(') + 1, opt.label.indexOf(')'));
-
-                  return (
-                    <button
-                      key={opt.configId}
-                      onClick={() => setSelectedTimeId(opt.configId)}
-                      className={`px-3 py-2 sm:px-3.5 sm:py-2.5 rounded-xl text-xs transition-all border flex flex-col items-start gap-1 cursor-pointer shrink-0 snap-start text-left ${isActive
-                        ? "bg-cyan-500/15 border-cyan-400/80 text-white shadow-lg shadow-cyan-950/60 ring-2 ring-cyan-400/30"
-                        : "bg-slate-950/50 border-white/5 text-slate-400 hover:text-slate-200 hover:bg-slate-900/60"
-                        }`}
+                {timelineConfigs.length === 0 && isLoadingCycles ? (
+                  Array.from({ length: 4 }).map((_, idx) => (
+                    <div
+                      key={`cycle-skeleton-${idx}`}
+                      className="px-3 py-2 sm:px-3.5 sm:py-2.5 rounded-xl border border-white/5 bg-slate-950/60 flex flex-col items-start gap-1.5 shrink-0 min-w-[185px] animate-pulse"
                     >
-                      <span className="font-black capitalize">{opt.type === "5day" ? "5-Day Outlook" : "15-Day Longrange"}</span>
-                      <span className="text-[10px] font-mono opacity-70 font-semibold">{cycleText}</span>
-                    </button>
-                  );
-                })}
+                      <div className="h-3.5 w-28 rounded bg-slate-800"></div>
+                      <div className="h-2.5 w-36 rounded bg-slate-800/70"></div>
+                    </div>
+                  ))
+                ) : (
+                  timelineConfigs.map((opt) => {
+                    const isActive = (activeConfigId === opt.configId);
+                    const cycleText = opt.label.substring(opt.label.indexOf('(') + 1, opt.label.indexOf(')'));
+                    const localTimeLabel = toPhstShortLabel(opt.modelTime);
+
+                    return (
+                      <button
+                        key={opt.configId}
+                        onClick={() => setSelectedTimeId(opt.configId)}
+                        className={`px-3 py-2 sm:px-3.5 sm:py-2.5 rounded-xl text-xs transition-all border flex flex-col items-start gap-1 cursor-pointer shrink-0 snap-start text-left ${isActive
+                          ? "bg-cyan-500/15 border-cyan-400/80 text-white shadow-lg shadow-cyan-950/60 ring-2 ring-cyan-400/30"
+                          : "bg-slate-950/50 border-white/5 text-slate-400 hover:text-slate-200 hover:bg-slate-900/60"
+                          }`}
+                      >
+                        <span className="font-black capitalize">{opt.type === "5day" ? "5-Day Outlook" : "15-Day Longrange"}</span>
+                        <span className="text-[10px] font-mono font-semibold whitespace-nowrap">
+                          <span className="opacity-70">{cycleText}</span>{" "}
+                          <span className={isActive ? "text-cyan-300" : "text-cyan-400/80"}>({localTimeLabel})</span>
+                        </span>
+                      </button>
+                    );
+                  })
+                )}
               </div>
             </div>
 
-            {((selectedModel === "fnv3_base" || selectedModel === "fnv3_large") && !compareMode) && (
+            {timelineConfigs.length > 0 && ((selectedModel === "fnv3_base" || selectedModel === "fnv3_large") && !compareMode) && (
               <div className="flex flex-wrap items-center gap-2 mt-1 sm:mt-2">
                 <span className="text-[10px] uppercase font-black tracking-widest text-slate-500 pl-1 shrink-0">
                   View Mode:
@@ -942,6 +1028,11 @@ const Forecast = () => {
                               <Maximize2 className="w-3.5 h-3.5" />
                             </button>
                           </>
+                        ) : isLoadingCycles ? (
+                          <div className="text-center p-4 flex flex-col items-center gap-2">
+                            <Loader2 className="w-6 h-6 text-cyan-400 animate-spin" />
+                            <span className="text-[10px] text-slate-400 font-bold leading-tight">Loading cycle...</span>
+                          </div>
                         ) : (
                           <div className="text-center p-4 flex flex-col items-center gap-2 cursor-pointer" onClick={() => handleOpenEnlarged(modelKey)}>
                             <Database className="w-8 h-8 text-slate-700 animate-pulse" />
@@ -1028,6 +1119,11 @@ const Forecast = () => {
                     <div className="flex flex-col items-center gap-2 text-slate-400">
                       <div className="animate-spin rounded-full h-8 w-8 border-b-2 border-cyan-400"></div>
                       <span className="text-xs font-bold">Loading forecast track...</span>
+                    </div>
+                  ) : !showForecastTrack && isLoadingCycles && !imageSrc ? (
+                    <div className="flex flex-col items-center gap-2.5 text-slate-400">
+                      <Loader2 className="w-8 h-8 text-cyan-400 animate-spin" />
+                      <span className="text-xs font-bold">Loading model run cycles...</span>
                     </div>
                   ) : (showForecastTrack || current) && imageSrc ? (
                     <>
