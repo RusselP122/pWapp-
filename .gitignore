@@ -74,3 +74,8 @@ model_comparison_temp_anomaly.py
 weather_map.py
 generate_2026_wrapped.py
 generate_enso_2026_video.py
+model_comparison_precip_type.py
+vid gener/Agos-V5/
+cache/
+__pycache__/
+.env
