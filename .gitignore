@@ -79,3 +79,5 @@ vid gener/Agos-V5/
 cache/
 __pycache__/
 .env
+generate_tsunami_map.py
+generate_winter_solstice_2026.py
