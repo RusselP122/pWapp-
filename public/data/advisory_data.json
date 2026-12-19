@@ -1,9 +1,9 @@
 {
   "title": "AI Multi-Model Consensus Rainfall Advisory",
-  "validity": "02:00 AM, 19 December 2026 to 02:00 AM, 20 December 2026",
+  "validity": "08:00 AM, 19 December 2026 to 08:00 AM, 20 December 2026",
   "system": "AI Multi-Model Ensemble (AIFS, AIGFS)",
-  "init_time": "2026-12-19 02:00 AM (PHT)",
-  "generated_at": "2026-12-19 07:57 AM (PHT)",
+  "init_time": "2026-12-19 08:00 AM (PHT)",
+  "generated_at": "2026-12-19 11:40 AM (PHT)",
   "provinces": {
     "Abra": {
       "rainfall_mm": 0.1,
@@ -1566,8 +1566,8 @@
   },
   "metadata": {
     "title": "AI Multi-Model Consensus Rainfall Advisory",
-    "generated": "2026-12-19 07:57 AM (PHT)",
-    "run": "2026-12-19 02:00 AM (PHT)",
+    "generated": "2026-12-19 11:40 AM (PHT)",
+    "run": "2026-12-19 08:00 AM (PHT)",
     "storm": "None",
     "models": [
       "AIFS",
@@ -1576,7 +1576,7 @@
   },
   "days": {
     "1": {
-      "validity": "02:00 AM, 19 December 2026 to 02:00 AM, 20 December 2026",
+      "validity": "08:00 AM, 19 December 2026 to 08:00 AM, 20 December 2026",
       "provinces": {
         "Abra": {
           "rainfall_mm": 0.1,
@@ -3139,7 +3139,7 @@
       }
     },
     "2": {
-      "validity": "02:00 AM, 20 December 2026 to 02:00 AM, 21 December 2026",
+      "validity": "08:00 AM, 20 December 2026 to 08:00 AM, 21 December 2026",
       "provinces": {
         "Abra": {
           "rainfall_mm": 2.6,
@@ -4702,7 +4702,7 @@
       }
     },
     "3": {
-      "validity": "02:00 AM, 21 December 2026 to 02:00 AM, 22 December 2026",
+      "validity": "08:00 AM, 21 December 2026 to 08:00 AM, 22 December 2026",
       "provinces": {
         "Abra": {
           "rainfall_mm": 4.7,
@@ -6265,7 +6265,7 @@
       }
     },
     "4": {
-      "validity": "02:00 AM, 22 December 2026 to 02:00 AM, 23 December 2026",
+      "validity": "08:00 AM, 22 December 2026 to 08:00 AM, 23 December 2026",
       "provinces": {
         "Abra": {
           "rainfall_mm": 2.2,
@@ -7828,7 +7828,7 @@
       }
     },
     "5": {
-      "validity": "02:00 AM, 23 December 2026 to 02:00 AM, 24 December 2026",
+      "validity": "08:00 AM, 23 December 2026 to 08:00 AM, 24 December 2026",
       "provinces": {
         "Abra": {
           "rainfall_mm": 1.0,
