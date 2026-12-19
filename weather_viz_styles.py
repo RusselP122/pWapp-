@@ -409,19 +409,65 @@ def draw_header_banner(fig, ax, left_title, right_title, model_sub, time_sub):
 # 5. WeatherNext Utilities
 # ════════════════════════════════════════════════════════════════════════════
 
-def find_latest_weathernext_run(client=None, fs=None, project_id="affable-ring-442402-j2", min_hours=360, var_check="mean_sea_level_pressure_mean"):
+def _get_credential_identity(creds):
+    """Best-effort human-readable identity for diagnostic error messages."""
+    if creds is None:
+        return "unknown"
+    sa_email = getattr(creds, "service_account_email", None)
+    if sa_email:
+        return sa_email
+    if hasattr(creds, "_client_id"):
+        return "authorized_user (ADC)"
+    return type(creds).__name__
+
+
+def _resolve_gcp_client_and_fs(client=None, fs=None, project_id=None):
+    """
+    Resolves a Google Cloud Storage client and gcsfs filesystem using dynamic project
+    detection (GCP_PROJECT_ID env var -> ADC default -> fallback) so service accounts
+    from any project work cleanly without hardcoding a single project ID.
+    """
+    resolved_project = project_id or os.environ.get("GCP_PROJECT_ID") or None
+    if resolved_project is None:
+        try:
+            import google.auth
+            _, detected_project = google.auth.default()
+            resolved_project = detected_project or "affable-ring-442402-j2"
+        except Exception:
+            resolved_project = "affable-ring-442402-j2"
+
+    if client is None:
+        from google.cloud import storage
+        client = storage.Client(project=resolved_project)
+    if fs is None:
+        import gcsfs
+        creds = getattr(client, "_credentials", None)
+        fs = gcsfs.GCSFileSystem(project=resolved_project, token=creds)
+    return client, fs, resolved_project
+
+
+def _is_permission_denied_error(exc):
+    msg = str(exc).lower()
+    return (
+        "403" in msg
+        or "forbidden" in msg
+        or "permission" in msg
+        or "does not have" in msg
+        or "access denied" in msg
+    )
+
+
+def find_latest_weathernext_run(client=None, fs=None, project_id=None, min_hours=360, var_check="mean_sea_level_pressure_mean"):
     """
     Finds the latest available and fully completed Google WeatherNext 3 forecast run in GCS.
     Prioritizes 6-hourly synoptic runs (00, 06, 12, 18 UTC) which contain 360-hour (15-day) forecasts.
     Verifies that the Zarr dataset shape meets min_hours and that the final chunk exists.
+    Falls back to deterministic direct-object probing if storage.objects.list is denied (403).
     """
-    if client is None:
-        from google.cloud import storage
-        client = storage.Client(project=project_id)
-    if fs is None:
-        import gcsfs
-        creds = getattr(client, '_credentials', None)
-        fs = gcsfs.GCSFileSystem(project=project_id, token=creds)
+    client, fs, _ = _resolve_gcp_client_and_fs(client, fs, project_id=project_id)
+    creds = getattr(client, "_credentials", None)
+    bucket_name = "weathernext3_statistics_spatial"
+    list_denied_error = None
 
     now = datetime.now(timezone.utc)
     prefixes = [
@@ -434,21 +480,67 @@ def find_latest_weathernext_run(client=None, fs=None, project_id="affable-ring-4
     runs = []
     for prefix in prefixes:
         try:
-            blobs = client.list_blobs('weathernext3_statistics_spatial', prefix=prefix, delimiter='/')
+            blobs = client.list_blobs(bucket_name, prefix=prefix, delimiter='/')
             for page in blobs.pages:
                 runs.extend(list(page.prefixes))
         except Exception as e:
+            if _is_permission_denied_error(e):
+                list_denied_error = e
             print(f"Notice listing prefix {prefix}: {e}")
 
-    if not runs:
+    if not runs and list_denied_error is None:
         try:
-            blobs = client.list_blobs('weathernext3_statistics_spatial', prefix='weathernext_3_0_0_statistics/zarr/2026_to_present/', delimiter='/')
+            blobs = client.list_blobs(bucket_name, prefix='weathernext_3_0_0_statistics/zarr/2026_to_present/', delimiter='/')
             for page in blobs.pages:
                 runs.extend(list(page.prefixes))
         except Exception as e:
+            if _is_permission_denied_error(e):
+                list_denied_error = e
             print(f"Notice broad listing: {e}")
 
+    # Direct deterministic probe fallback when storage.objects.list is denied or returned nothing
     if not runs:
+        if list_denied_error is not None:
+            print("  List permission denied on bucket; attempting direct deterministic run probing...")
+        probe_denied_error = None
+        fallback_probe = None
+        for days_back in range(0, 4):
+            t_date = now - timedelta(days=days_back)
+            ym = t_date.strftime('%Y%m')
+            ymd = t_date.strftime('%Y%m%d')
+            for h in (18, 12, 6, 0):
+                run_prefix = f"weathernext_3_0_0_statistics/zarr/2026_to_present/{ym}/{ymd}_{h:02d}hr_01_preds/"
+                base = f"{bucket_name}/{run_prefix}predictions.zarr"
+                zarr_json_path = f"{base}/{var_check}/zarr.json"
+                try:
+                    content = fs.cat_file(zarr_json_path)
+                    data = json.loads(content)
+                    shape = data.get('shape', [0])
+                    if shape[0] >= min_hours:
+                        last_chunk = f"{base}/{var_check}/c/{shape[0] - 1}/0/0"
+                        if fs.exists(last_chunk):
+                            return run_prefix, shape[0]
+                    if fallback_probe is None and shape[0] > 0:
+                        fallback_probe = (run_prefix, shape[0])
+                except Exception as e:
+                    if _is_permission_denied_error(e):
+                        probe_denied_error = e
+                        break
+                    continue
+            if probe_denied_error is not None:
+                break
+
+        if fallback_probe is not None:
+            return fallback_probe
+
+        if list_denied_error is not None or probe_denied_error is not None:
+            identity = _get_credential_identity(creds)
+            raise PermissionError(
+                f"Account '{identity}' is not allowlisted to access gs://{bucket_name}. "
+                f"Allowlist this account via the Google WeatherNext Data Request Form, or set "
+                f"GitHub Actions secret GCP_ADC_JSON / GCP_SA_KEY to allowlisted credentials."
+            )
+
         raise RuntimeError("No WeatherNext 3 forecast run folders found in 2026_to_present!")
 
     runs = sorted(list(set(runs)), reverse=True)
@@ -457,7 +549,7 @@ def find_latest_weathernext_run(client=None, fs=None, project_id="affable-ring-4
     if min_hours > 48:
         synoptic_runs = [r for r in runs if any(f'_{h:02d}hr_' in r for h in (0, 6, 12, 18))]
         for r in synoptic_runs:
-            base = f"weathernext3_statistics_spatial/{r}predictions.zarr"
+            base = f"{bucket_name}/{r}predictions.zarr"
             zarr_json_path = f"{base}/{var_check}/zarr.json"
             try:
                 content = fs.cat_file(zarr_json_path)
@@ -472,7 +564,7 @@ def find_latest_weathernext_run(client=None, fs=None, project_id="affable-ring-4
 
     # 2. General check for any complete run matching min_hours
     for r in runs:
-        base = f"weathernext3_statistics_spatial/{r}predictions.zarr"
+        base = f"{bucket_name}/{r}predictions.zarr"
         zarr_json_path = f"{base}/{var_check}/zarr.json"
         try:
             content = fs.cat_file(zarr_json_path)
@@ -487,7 +579,7 @@ def find_latest_weathernext_run(client=None, fs=None, project_id="affable-ring-4
 
     # 3. Fallback: newest run available with its reported hours
     for r in runs:
-        base = f"weathernext3_statistics_spatial/{r}predictions.zarr"
+        base = f"{bucket_name}/{r}predictions.zarr"
         zarr_json_path = f"{base}/{var_check}/zarr.json"
         try:
             content = fs.cat_file(zarr_json_path)
