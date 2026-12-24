@@ -2,9 +2,9 @@
   "model": "Google WeatherNext 3",
   "resolution": "0.1\u00b0 (~10 km native)",
   "source": "Google DeepMind / GCS",
-  "generated_at": "2026-12-24 05:09 AM PHT",
-  "run_time": "2026-12-23 12:00 UTC",
-  "total_timesteps": 57,
+  "generated_at": "2026-12-24 10:23 AM PHT",
+  "run_time": "2026-12-23 18:00 UTC",
+  "total_timesteps": 59,
   "step_hours": 6,
   "max_hour": 360,
   "animation_frames": [
@@ -13,6 +13,7 @@
     "weathernext_wind_f018",
     "weathernext_wind_f024",
     "weathernext_wind_f030",
+    "weathernext_wind_f036",
     "weathernext_wind_f042",
     "weathernext_wind_f048",
     "weathernext_wind_f054",
@@ -62,6 +63,7 @@
     "weathernext_wind_f318",
     "weathernext_wind_f324",
     "weathernext_wind_f330",
+    "weathernext_wind_f336",
     "weathernext_wind_f342",
     "weathernext_wind_f348",
     "weathernext_wind_f354"
