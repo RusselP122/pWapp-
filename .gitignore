@@ -81,3 +81,6 @@ __pycache__/
 .env
 generate_tsunami_map.py
 generate_winter_solstice_2026.py
+ai_precip_anomaly.py
+generate_earthquake_swarm_map.py
+generate_supermoon_viewing_map.py
