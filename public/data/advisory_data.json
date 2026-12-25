@@ -3,7 +3,7 @@
   "validity": "02:00 PM, 25 December 2026 to 02:00 PM, 26 December 2026",
   "system": "AI Multi-Model Ensemble (WeatherNext 3, AIFS, AIGFS)",
   "init_time": "2026-12-25 02:00 PM (PHT)",
-  "generated_at": "2026-12-25 05:26 PM (PHT)",
+  "generated_at": "2026-12-25 05:35 PM (PHT)",
   "overlay_bounds": {
     "minLon": 116.94278,
     "maxLon": 126.60083,
@@ -1761,7 +1761,7 @@
   },
   "metadata": {
     "title": "AI Multi-Model Consensus Rainfall Advisory",
-    "generated": "2026-12-25 05:26 PM (PHT)",
+    "generated": "2026-12-25 05:35 PM (PHT)",
     "run": "2026-12-25 02:00 PM (PHT)",
     "storm": "None",
     "models": [
