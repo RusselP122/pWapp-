@@ -1,1 +1,1 @@
-{"type": "FeatureCollection", "features": []}
+{"features":[{"geometry":{"coordinates":[[[[146.5,-13.525],[146.526,-13.5],[146.643,-13.25],[146.6,-13.0],[146.5,-12.87],[146.375,-12.75],[146.25,-12.588],[146.169,-12.75],[146.142,-13.0],[146.214,-13.25],[146.25,-13.361],[146.429,-13.5],[146.5,-13.525]]]],"type":"MultiPolygon"},"properties":{"fill":"#460a5d","fill-opacity":0.9,"stroke":"#460a5d","stroke-opacity":1,"stroke-width":1,"title":"0.05-0.10 "},"type":"Feature"}],"type":"FeatureCollection"}
