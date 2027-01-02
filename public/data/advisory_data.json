@@ -3,7 +3,7 @@
   "validity": "02:00 PM, 02 January 2027 to 02:00 PM, 03 January 2027",
   "system": "AI Multi-Model Ensemble (WeatherNext 3, AIFS, AIGFS)",
   "init_time": "2027-01-02 02:00 PM (PHT)",
-  "generated_at": "2027-01-02 04:51 PM (PHT)",
+  "generated_at": "2027-01-02 05:40 PM (PHT)",
   "overlay_bounds": {
     "minLon": 116.94278,
     "maxLon": 126.60083,
@@ -1761,7 +1761,7 @@
   },
   "metadata": {
     "title": "AI Multi-Model Consensus Rainfall Advisory",
-    "generated": "2027-01-02 04:51 PM (PHT)",
+    "generated": "2027-01-02 05:40 PM (PHT)",
     "run": "2027-01-02 02:00 PM (PHT)",
     "storm": "None",
     "models": [
