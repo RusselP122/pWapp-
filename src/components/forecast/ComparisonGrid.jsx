@@ -16,8 +16,11 @@ import {
 import {
     MODEL_DISPLAY_NAMES,
     PRESSURE_RANGES,
+    MOBILE_BREAKPOINT_PX,
+    MOBILE_INSET_MARGINS,
     THUMB_MARGINS,
     TRACK_BASINS,
+    DEFAULT_CAMERA,
     getBasinAspect,
     buildBasinPlot,
     drawOurForecastMap,
@@ -26,6 +29,8 @@ import {
     renderExportPngBlob,
     renderComparisonGridPngBlob,
 } from "../../utils/forecastTracksCanvas.js";
+
+const MAX_GRID_CARD_PIXELS = 1_500_000;
 import {
     loadMapLayers,
     loadModelTrackRun,
@@ -52,6 +57,9 @@ function GridCard({
     const cardRef = useRef(null);
     const [visible, setVisible] = useState(true);
     const [saving, setSaving] = useState(false);
+    const [isMobileCard, setIsMobileCard] = useState(() =>
+        typeof window !== "undefined" ? window.innerWidth < MOBILE_BREAKPOINT_PX : false
+    );
 
     const modelDisplay = MODEL_DISPLAY_NAMES[modelKey] || modelInfo?.name || modelKey;
     const clampedLead = run ? Math.min(leadHour, run.maxLead || 0) : 0;
@@ -66,31 +74,67 @@ function GridCard({
     const runStamp = run?.runIso ? normalizeCycleStamp(run.runIso) : "";
     const cycleDiffers = Boolean(run && targetStamp && runStamp && targetStamp !== runStamp);
 
-    // Defer redraws for offscreen cards on mobile
+    // Defer redraws & release offscreen VRAM for offscreen cards on mobile
     useEffect(() => {
         const el = cardRef.current;
         if (!el || typeof IntersectionObserver === "undefined") return;
         const obs = new IntersectionObserver(
             ([entry]) => setVisible(entry.isIntersecting),
-            { rootMargin: "120px" }
+            { rootMargin: "200px" }
         );
         obs.observe(el);
         return () => obs.disconnect();
     }, []);
 
+    useEffect(() => {
+        if (visible) return;
+        const canvas = canvasRef.current;
+        if (canvas) {
+            canvas.width = 0;
+            canvas.height = 0;
+        }
+    }, [visible]);
+
     useLayoutEffect(() => {
         const canvas = canvasRef.current;
         if (!canvas || !layers || !visible) return;
-        const render = () => {
-            const w = canvas.clientWidth;
-            const h = canvas.clientHeight;
+
+        const render = (entry) => {
+            const rect = canvas.getBoundingClientRect();
+            const w = rect.width || canvas.clientWidth;
+            const h = rect.height || canvas.clientHeight;
             if (!w || !h) return;
-            const dpr = Math.min(1.5, window.devicePixelRatio || 1);
-            canvas.width = Math.round(w * dpr);
-            canvas.height = Math.round(h * dpr);
+
+            const cardMobile = w < MOBILE_BREAKPOINT_PX;
+            setIsMobileCard((prev) => (prev === cardMobile ? prev : cardMobile));
+
+            const rawDpr = Math.min(3, window.devicePixelRatio || 1);
+            const areaCapDpr = Math.sqrt(MAX_GRID_CARD_PIXELS / Math.max(1, w * h));
+            const dpSize = entry?.devicePixelContentBoxSize?.[0];
+            const trustDp =
+                dpSize &&
+                rawDpr <= areaCapDpr &&
+                Math.abs(dpSize.inlineSize / w - rawDpr) < 0.25 &&
+                Math.abs(dpSize.blockSize / h - rawDpr) < 0.25;
+            let devW;
+            let devH;
+            if (trustDp) {
+                devW = Math.max(1, Math.round(dpSize.inlineSize));
+                devH = Math.max(1, Math.round(dpSize.blockSize));
+            } else {
+                const capDpr = Math.min(rawDpr, areaCapDpr);
+                devW = Math.max(1, Math.round(w * capDpr));
+                devH = Math.max(1, Math.round(h * capDpr));
+            }
+            const effDpr = devW / w;
+
+            if (canvas.width !== devW || canvas.height !== devH) {
+                canvas.width = devW;
+                canvas.height = devH;
+            }
             const ctx = canvas.getContext("2d");
             if (!ctx) return;
-            ctx.setTransform(dpr, 0, 0, dpr, 0, 0);
+            ctx.setTransform(effDpr, 0, 0, effDpr, 0, 0);
             drawOurForecastMap(
                 ctx,
                 w,
@@ -105,15 +149,24 @@ function GridCard({
                     showLegend: false,
                     showMetaStamp: false,
                     showTitle: false,
-                    margins: THUMB_MARGINS,
-                    scaleFactor: 0.9,
+                    margins: cardMobile ? MOBILE_INSET_MARGINS : THUMB_MARGINS,
+                    scaleFactor: cardMobile ? 1.0 : 0.9,
                     useBasemapCache: true,
+                    dpr: effDpr,
+                    camera: DEFAULT_CAMERA,
+                    insetAxes: cardMobile,
+                    backdropColor: "#ffffff",
                 }
             );
         };
-        render();
-        const ro = new ResizeObserver(render);
-        ro.observe(canvas);
+
+        render(null);
+        const ro = new ResizeObserver((entries) => render(entries[0]));
+        try {
+            ro.observe(canvas, { box: "device-pixel-content-box" });
+        } catch {
+            ro.observe(canvas);
+        }
         return () => ro.disconnect();
     }, [layers, basin.box, plot, showPar, showMean, visible]);
 
@@ -149,12 +202,15 @@ function GridCard({
     };
 
     const geoAspect = getBasinAspect(basin.box);
-    const thumbAspect = (400 + THUMB_MARGINS.left + THUMB_MARGINS.right) / (400 / geoAspect + THUMB_MARGINS.top + THUMB_MARGINS.bottom);
+    const thumbAspect = isMobileCard
+        ? geoAspect
+        : (360 + THUMB_MARGINS.left + THUMB_MARGINS.right) /
+          (360 / geoAspect + THUMB_MARGINS.top + THUMB_MARGINS.bottom);
 
     return (
         <div
             ref={cardRef}
-            className="custom-glass rounded-2xl p-3 sm:p-3.5 flex flex-col gap-2.5 border border-white/10 hover:border-cyan-400/40 transition-all shadow-xl min-w-0"
+            className="custom-glass rounded-2xl p-2.5 sm:p-3.5 flex flex-col gap-2.5 border border-white/10 hover:border-cyan-400/40 transition-all shadow-xl min-w-0"
         >
             {/* Card Header */}
             <div className="flex items-start justify-between gap-2 min-w-0">
@@ -192,49 +248,47 @@ function GridCard({
                 </div>
             </div>
 
-            {/* Live Canvas Thumbnail */}
-            <button
-                type="button"
-                onClick={() => onOpenModel(modelKey)}
-                className="relative w-full bg-white rounded-xl overflow-hidden border border-slate-700/70 shadow-inner cursor-pointer group/card focus:outline-none focus:ring-2 focus:ring-cyan-400/60"
-                style={{ aspectRatio: thumbAspect }}
-                title={`Open ${modelInfo?.name || modelDisplay} in interactive viewer`}
-            >
-                <canvas
-                    ref={canvasRef}
-                    className="block w-full h-full"
-                    aria-label={`${modelDisplay} forecast comparison map`}
-                />
+            {/* Live Canvas Thumbnail (full-bleed edge-to-edge on mobile, valid DOM with sibling error overlay) */}
+            <div className="-mx-2.5 sm:mx-0 relative">
+                <button
+                    type="button"
+                    onClick={() => onOpenModel(modelKey)}
+                    className="relative block w-full bg-white rounded-none sm:rounded-xl overflow-hidden border-y sm:border border-slate-700/70 shadow-inner cursor-pointer group/card focus:outline-none focus:ring-2 focus:ring-cyan-400/60"
+                    style={{ aspectRatio: thumbAspect }}
+                    title={`Open ${modelInfo?.name || modelDisplay} in interactive viewer`}
+                >
+                    <canvas
+                        ref={canvasRef}
+                        className="block w-full h-full"
+                        aria-label={`${modelDisplay} forecast comparison map`}
+                    />
 
-                {loading && (
-                    <div className="absolute inset-0 flex items-center justify-center bg-slate-950/70 backdrop-blur-[2px]">
-                        <Loader2 className="w-6 h-6 text-cyan-400 animate-spin" />
-                    </div>
-                )}
+                    {loading && (
+                        <div className="absolute inset-0 flex items-center justify-center bg-slate-950/70 backdrop-blur-[2px]">
+                            <Loader2 className="w-6 h-6 text-cyan-400 animate-spin" />
+                        </div>
+                    )}
+
+                    <span className="hidden sm:flex absolute bottom-1.5 right-1.5 px-2 py-1 rounded-lg bg-slate-950/80 text-white text-[10px] font-bold items-center gap-1 opacity-0 group-hover/card:opacity-100 transition-opacity border border-white/10">
+                        <Maximize2 className="w-3 h-3 text-cyan-400" />
+                        <span>Open</span>
+                    </span>
+                </button>
 
                 {error && !loading && (
-                    <div className="absolute inset-0 flex flex-col items-center justify-center gap-2 bg-slate-950/85 p-3 text-center">
+                    <div className="absolute inset-0 flex flex-col items-center justify-center gap-2 bg-slate-950/85 p-3 text-center rounded-none sm:rounded-xl">
                         <AlertCircle className="w-6 h-6 text-amber-400" />
                         <span className="text-[10px] font-bold text-slate-300">{error}</span>
-                        <span
-                            role="button"
-                            tabIndex={0}
-                            onClick={(e) => {
-                                e.stopPropagation();
-                                onRetryModel(modelKey);
-                            }}
-                            className="px-2.5 py-1 rounded bg-cyan-500/20 border border-cyan-400/40 text-cyan-300 text-[10px] font-bold inline-flex items-center gap-1"
+                        <button
+                            type="button"
+                            onClick={() => onRetryModel(modelKey)}
+                            className="px-2.5 py-1 rounded bg-cyan-500/20 hover:bg-cyan-500/30 border border-cyan-400/40 text-cyan-300 text-[10px] font-bold inline-flex items-center gap-1 cursor-pointer"
                         >
                             <RefreshCw className="w-3 h-3" /> Retry
-                        </span>
+                        </button>
                     </div>
                 )}
-
-                <span className="hidden sm:flex absolute bottom-1.5 right-1.5 px-2 py-1 rounded-lg bg-slate-950/80 text-white text-[10px] font-bold items-center gap-1 opacity-0 group-hover/card:opacity-100 transition-opacity border border-white/10">
-                    <Maximize2 className="w-3 h-3 text-cyan-400" />
-                    <span>Open</span>
-                </span>
-            </button>
+            </div>
 
             {/* Card Footer Actions */}
             <div className="flex items-center justify-between gap-2">

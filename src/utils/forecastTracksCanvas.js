@@ -52,14 +52,28 @@ export const PRESSURE_RANGES = [
 // Weakest -> strongest drawing order so intense cyclone cores always draw on top
 const PRESSURE_DRAW_ORDER = PRESSURE_RANGES.slice().reverse();
 
+export const MOBILE_BREAKPOINT_PX = 560;
 export const DEFAULT_LIVE_MARGINS = { left: 46, top: 8, right: 10, bottom: 24 };
+export const MOBILE_INSET_MARGINS = { left: 2, top: 2, right: 2, bottom: 2 };
 export const COMPACT_LIVE_MARGINS = { left: 34, top: 6, right: 6, bottom: 20 };
 export const THUMB_MARGINS = { left: 32, top: 6, right: 6, bottom: 18 };
 export const EXPORT_MARGINS = { left: 74, top: 108, right: 24, bottom: 44 };
+export const DEFAULT_CAMERA = { zoom: 1, cx: 0.5, cy: 0.5 };
 
-// Bounded LRU cache for static offscreen basemap canvases (ocean, land, borders, PAR, grid)
+// Byte-budgeted LRU cache for unzoomed (1x) static offscreen basemap canvases
 const basemapCache = new Map();
-const MAX_BASEMAP_CACHE = 16;
+let totalBasemapBytes = 0;
+const MAX_BASEMAP_CACHE = 8;
+const ARC_CHUNK_SIZE = 1500;
+
+function getMaxBasemapBytes() {
+    if (typeof window !== "undefined") {
+        const isCoarse = window.matchMedia?.("(pointer: coarse)")?.matches;
+        const lowMem = typeof navigator !== "undefined" && Number(navigator.deviceMemory || 0) > 0 && navigator.deviceMemory <= 4;
+        if (isCoarse || lowMem) return 32 * 1024 * 1024;
+    }
+    return 64 * 1024 * 1024;
+}
 
 export function getPressureColor(pressure) {
     if (pressure === null || pressure === undefined || Number.isNaN(pressure)) {
@@ -101,7 +115,145 @@ export function getPlotRect(width, height, box, margins = DEFAULT_LIVE_MARGINS) 
 }
 
 export function getLiveMargins(width) {
-    return width < 560 ? COMPACT_LIVE_MARGINS : DEFAULT_LIVE_MARGINS;
+    return width < MOBILE_BREAKPOINT_PX ? MOBILE_INSET_MARGINS : DEFAULT_LIVE_MARGINS;
+}
+
+/**
+ * Computes a physical-pixel-snapped, uniform PlateCarree viewport transform
+ * (scaleX === scaleY) for any zoom level and camera center.
+ * At zoom = 1 it matches `getPlotRect` identically (snapped to device pixels).
+ */
+export function getViewportTransform(
+    width,
+    height,
+    box,
+    margins = DEFAULT_LIVE_MARGINS,
+    camera = DEFAULT_CAMERA,
+    dpr = 1
+) {
+    const safeDpr = Math.max(1, Number(dpr) || 1);
+    const [west, south, east, north] = box;
+    const lonSpan = Math.max(1, east - west);
+    const latSpan = Math.max(1, north - south);
+    const baseRect = getPlotRect(width, height, box, margins);
+
+    const zoom = Math.max(1, Number(camera?.zoom) || 1);
+    const effScale = baseRect.scale * zoom;
+    const contentW = lonSpan * effScale;
+    const contentH = latSpan * effScale;
+
+    const availW = Math.max(1, width - margins.left - margins.right);
+    const availH = Math.max(1, height - margins.top - margins.bottom);
+
+    const devW = Math.max(1, Math.round(Math.min(availW, contentW) * safeDpr));
+    const devH = Math.max(1, Math.round(Math.min(availH, contentH) * safeDpr));
+    const plotW = devW / safeDpr;
+    const plotH = devH / safeDpr;
+
+    const devX = Math.round((margins.left + (availW - plotW) / 2) * safeDpr);
+    const devY = Math.round((margins.top + (availH - plotH) / 2) * safeDpr);
+    const plotX = devX / safeDpr;
+    const plotY = devY / safeDpr;
+
+    const halfNormX = Math.min(0.5, (plotW / effScale) / lonSpan / 2);
+    const halfNormY = Math.min(0.5, (plotH / effScale) / latSpan / 2);
+    const rawCx = Number.isFinite(camera?.cx) ? camera.cx : 0.5;
+    const rawCy = Number.isFinite(camera?.cy) ? camera.cy : 0.5;
+    const cx = halfNormX >= 0.5 ? 0.5 : Math.max(halfNormX, Math.min(1 - halfNormX, rawCx));
+    const cy = halfNormY >= 0.5 ? 0.5 : Math.max(halfNormY, Math.min(1 - halfNormY, rawCy));
+
+    const normMinX = cx - halfNormX;
+    const normMaxX = cx + halfNormX;
+    const normMinY = cy - halfNormY;
+    const normMaxY = cy + halfNormY;
+
+    const viewBox = [
+        west + normMinX * lonSpan,
+        north - normMaxY * latSpan,
+        west + normMaxX * lonSpan,
+        north - normMinY * latSpan,
+    ];
+
+    return {
+        x: plotX,
+        y: plotY,
+        width: plotW,
+        height: plotH,
+        devX,
+        devY,
+        devW,
+        devH,
+        scale: effScale,
+        contentW,
+        contentH,
+        zoom,
+        cx,
+        cy,
+        normMinX,
+        normMaxX,
+        normMinY,
+        normMaxY,
+        viewBox,
+    };
+}
+
+export function normToPlotPx(x, y, vp) {
+    return [
+        vp.x + (x - vp.normMinX) * vp.contentW,
+        vp.y + (y - vp.normMinY) * vp.contentH,
+    ];
+}
+
+export function computeFitTracksCamera(
+    plot,
+    width,
+    height,
+    box,
+    margins = DEFAULT_LIVE_MARGINS,
+    maxZoom = 4
+) {
+    const pools = [];
+    if (plot?.fixes?.length) pools.push(plot.fixes);
+    if (plot?.meanFixes?.length) pools.push(plot.meanFixes);
+    if (pools.length === 0) return { ...DEFAULT_CAMERA };
+
+    let minX = Infinity;
+    let maxX = -Infinity;
+    let minY = Infinity;
+    let maxY = -Infinity;
+    for (const list of pools) {
+        for (let i = 0; i < list.length; i++) {
+            const node = list[i];
+            if (node.x < minX) minX = node.x;
+            if (node.x > maxX) maxX = node.x;
+            if (node.y < minY) minY = node.y;
+            if (node.y > maxY) maxY = node.y;
+        }
+    }
+    if (!Number.isFinite(minX)) return { ...DEFAULT_CAMERA };
+
+    const rawSpanX = Math.max(0.01, maxX - minX);
+    const rawSpanY = Math.max(0.01, maxY - minY);
+    const padX = Math.max(0.04, rawSpanX * 0.22);
+    const padY = Math.max(0.04, rawSpanY * 0.22);
+    const targetSpanX = Math.max(0.16, rawSpanX + padX * 2);
+    const targetSpanY = Math.max(0.16, rawSpanY + padY * 2);
+
+    const [west, south, east, north] = box;
+    const lonSpan = Math.max(1, east - west);
+    const latSpan = Math.max(1, north - south);
+    const baseRect = getPlotRect(width, height, box, margins);
+    const availW = Math.max(1, width - margins.left - margins.right);
+    const availH = Math.max(1, height - margins.top - margins.bottom);
+
+    const zoomX = availW / (targetSpanX * lonSpan * baseRect.scale);
+    const zoomY = availH / (targetSpanY * latSpan * baseRect.scale);
+    const zoom = Math.max(1.25, Math.min(maxZoom, Math.min(zoomX, zoomY)));
+
+    const cx = (minX + maxX) / 2;
+    const cy = (minY + maxY) / 2;
+    const vp = getViewportTransform(width, height, box, margins, { zoom, cx, cy }, 1);
+    return { zoom: vp.zoom, cx: vp.cx, cy: vp.cy };
 }
 
 export function inferStepHours(tracks) {
@@ -432,6 +584,8 @@ export function buildBasinPlot(run, box, maxHour, selectedMember = "") {
         return {
             paths: [],
             fixes: [],
+            ringBuckets: new Map(),
+            nullFixes: [],
             meanPaths: [],
             meanFixes: [],
             members: [],
@@ -449,9 +603,28 @@ export function buildBasinPlot(run, box, maxHour, selectedMember = "") {
         a.localeCompare(b, undefined, { numeric: true })
     );
 
+    const ringBuckets = new Map();
+    const nullFixes = [];
+    for (let i = 0; i < ens.fixes.length; i++) {
+        const fix = ens.fixes[i];
+        const col = getPressureColor(fix.point[4]);
+        if (!col) {
+            nullFixes.push(fix);
+            continue;
+        }
+        let arr = ringBuckets.get(col);
+        if (!arr) {
+            arr = [];
+            ringBuckets.set(col, arr);
+        }
+        arr.push(fix);
+    }
+
     return {
         paths: ens.visiblePaths,
         fixes: ens.fixes,
+        ringBuckets,
+        nullFixes,
         meanPaths: mean.visiblePaths,
         meanFixes: mean.fixes,
         members,
@@ -607,62 +780,73 @@ export function buildProvincesPath(geoJson) {
     return path;
 }
 
-export function normToCanvasPx(width, height, x, y, box = TRACK_BASINS.wp.box, margins = DEFAULT_LIVE_MARGINS) {
-    const rect = getPlotRect(width, height, box, margins);
-    return [rect.x + x * rect.width, rect.y + y * rect.height];
+export function normToCanvasPx(
+    width,
+    height,
+    x,
+    y,
+    box = TRACK_BASINS.wp.box,
+    margins = DEFAULT_LIVE_MARGINS,
+    camera = DEFAULT_CAMERA,
+    dpr = 1
+) {
+    const vp = getViewportTransform(width, height, box, margins, camera, dpr);
+    return normToPlotPx(x, y, vp);
 }
 
-function getOrRenderBasemap(box, plotW, plotH, atlasPaths, provincesPath, showPar, scaleFactor) {
-    if (typeof document === "undefined" || !atlasPaths) return null;
-    const w = Math.max(1, Math.round(plotW));
-    const h = Math.max(1, Math.round(plotH));
-    const key = `${box.join(",")}|${w}x${h}|${showPar ? 1 : 0}|${scaleFactor.toFixed(2)}|${provincesPath ? 1 : 0}`;
-    if (basemapCache.has(key)) {
-        const hit = basemapCache.get(key);
-        basemapCache.delete(key);
-        basemapCache.set(key, hit);
-        return hit;
-    }
+function getDynamicGridStep(span) {
+    if (span <= 12) return 2;
+    if (span <= 60) return 5;
+    return 10;
+}
 
-    const canvas = document.createElement("canvas");
-    canvas.width = w;
-    canvas.height = h;
-    const ctx = canvas.getContext("2d");
-    if (!ctx) return null;
+function drawRoundedRectPath(ctx, x, y, w, h, r) {
+    const radius = Math.min(r, w / 2, h / 2);
+    ctx.beginPath();
+    ctx.moveTo(x + radius, y);
+    ctx.arcTo(x + w, y, x + w, y + h, radius);
+    ctx.arcTo(x + w, y + h, x, y + h, radius);
+    ctx.arcTo(x, y + h, x, y, radius);
+    ctx.arcTo(x, y, x + w, y, radius);
+    ctx.closePath();
+}
 
-    const [west, south, east, north] = box;
-    const scale = w / (east - west);
+function drawBasemapLayers(ctx, viewBox, plotW, plotH, atlasPaths, provincesPath, showPar, scaleFactor, compact, dpr = 1) {
+    const [west, south, east, north] = viewBox;
+    const scale = plotW / Math.max(0.001, east - west);
     const s = scaleFactor;
-    const compact = w < 480;
+    const safeDpr = Math.max(1, Number(dpr) || 1);
 
     // Exact Forcast.py ocean color
     ctx.fillStyle = "#87CEEB";
-    ctx.fillRect(0, 0, w, h);
+    ctx.fillRect(0, 0, plotW, plotH);
 
     const shifts = [];
     if (west < -180) shifts.push(-360);
     shifts.push(0);
     if (east > 180) shifts.push(360);
 
-    for (const shift of shifts) {
-        ctx.save();
-        ctx.translate((shift - west) * scale, north * scale);
-        ctx.scale(scale, scale);
+    if (atlasPaths) {
+        for (const shift of shifts) {
+            ctx.save();
+            ctx.translate((shift - west) * scale, north * scale);
+            ctx.scale(scale, scale);
 
-        ctx.fillStyle = "#DEB887";
-        ctx.fill(atlasPaths.coast);
+            ctx.fillStyle = "#DEB887";
+            ctx.fill(atlasPaths.coast);
 
-        ctx.save();
-        ctx.globalAlpha = 0.7;
-        ctx.strokeStyle = "#654321";
-        ctx.lineWidth = (0.8 * s) / scale;
-        ctx.stroke(atlasPaths.borders);
-        ctx.restore();
+            ctx.save();
+            ctx.globalAlpha = 0.7;
+            ctx.strokeStyle = "#654321";
+            ctx.lineWidth = (0.8 * s) / scale;
+            ctx.stroke(atlasPaths.borders);
+            ctx.restore();
 
-        ctx.strokeStyle = "#8B4513";
-        ctx.lineWidth = (0.85 * s) / scale;
-        ctx.stroke(atlasPaths.coast);
-        ctx.restore();
+            ctx.strokeStyle = "#8B4513";
+            ctx.lineWidth = (0.85 * s) / scale;
+            ctx.stroke(atlasPaths.coast);
+            ctx.restore();
+        }
     }
 
     // Fill + stroke high-res Philippine provinces so GADM coastlines never overhang blue water
@@ -679,52 +863,59 @@ function getOrRenderBasemap(box, plotW, plotH, atlasPaths, provincesPath, showPa
         ctx.restore();
     }
 
-    // Dashed gray lat/lon gridlines (skip outer spine edges)
-    const lonStep = east - west <= 60 ? 5 : 10;
-    const latStep = north - south <= 40 ? 5 : 10;
+    // Dashed gray lat/lon gridlines snapped cleanly to device pixels
+    const lonStep = getDynamicGridStep(east - west);
+    const latStep = getDynamicGridStep(north - south);
 
     ctx.save();
     ctx.strokeStyle = "rgba(128, 128, 128, 0.5)";
-    ctx.lineWidth = 0.65 * s;
+    ctx.lineWidth = Math.max(1 / safeDpr, 0.65 * s);
     ctx.setLineDash([3 * s, 3 * s]);
     ctx.beginPath();
     for (let lon = Math.ceil(west / lonStep) * lonStep; lon < east; lon += lonStep) {
-        const px = (lon - west) * scale;
-        if (px <= 0.5 || px >= w - 0.5) continue;
+        const pxRaw = (lon - west) * scale;
+        if (pxRaw <= 0.5 || pxRaw >= plotW - 0.5) continue;
+        const px = (Math.round(pxRaw * safeDpr) + 0.5) / safeDpr;
         ctx.moveTo(px, 0);
-        ctx.lineTo(px, h);
+        ctx.lineTo(px, plotH);
     }
     for (let lat = Math.ceil(south / latStep) * latStep; lat <= north; lat += latStep) {
-        const py = (north - lat) * scale;
-        if (py <= 0.5 || py >= h - 0.5) continue;
+        const pyRaw = (north - lat) * scale;
+        if (pyRaw <= 0.5 || pyRaw >= plotH - 0.5) continue;
+        const py = (Math.round(pyRaw * safeDpr) + 0.5) / safeDpr;
         ctx.moveTo(0, py);
-        ctx.lineTo(w, py);
+        ctx.lineTo(plotW, py);
     }
     ctx.stroke();
     ctx.setLineDash([]);
     ctx.restore();
 
-    // Sea labels matching Forcast.py (skip crowded WPS label on narrow mobile plots)
-    const drawSeaLabel = (lines, lon, lat, fontPx) => {
+    // Sea labels matching Forcast.py (readable floor on phones; WPS visible when space allows or zoomed)
+    const drawSeaLabel = (lines, lon, lat, fontPx, maxWidth = undefined) => {
         const px = (lon - west) * scale;
         const py = (north - lat) * scale;
-        if (px < 18 || px > w - 18 || py < 18 || py > h - 18) return;
+        if (px < 18 || px > plotW - 18 || py < 18 || py > plotH - 18) return;
         ctx.save();
         ctx.fillStyle = "rgba(0, 0, 128, 0.5)";
-        ctx.font = `italic 700 ${Math.round(fontPx * s)}px Inter, "DejaVu Sans", system-ui, sans-serif`;
+        const scaledPx = Math.round(fontPx * s * 2) / 2;
+        ctx.font = `italic 700 ${scaledPx}px Inter, "DejaVu Sans", system-ui, sans-serif`;
         ctx.textAlign = "center";
         ctx.textBaseline = "middle";
-        const lineH = Math.round(fontPx * 1.18 * s);
+        const lineH = scaledPx * 1.18;
         const startY = py - ((lines.length - 1) * lineH) / 2;
-        lines.forEach((ln, idx) => ctx.fillText(ln, px, startY + idx * lineH));
+        lines.forEach((ln, idx) => {
+            if (maxWidth !== undefined) ctx.fillText(ln, px, startY + idx * lineH, maxWidth);
+            else ctx.fillText(ln, px, startY + idx * lineH);
+        });
         ctx.restore();
     };
 
-    if (east - west <= 95 && w >= 240) {
-        if (east - west <= 60 && w >= 380) {
-            drawSeaLabel(["West Philippine", "Sea"], 117.2, 13.0, compact ? 5.5 : 6.5);
+    if (east - west <= 95 && plotW >= 240) {
+        if ((!compact && east - west <= 60 && plotW >= 380) || (east - west <= 30 && plotW >= 300)) {
+            const wpsFontPx = east - west <= 30 ? (compact ? 7.0 : 8.5) : 6.0;
+            drawSeaLabel(["West Philippine", "Sea"], 117.5, 13.0, wpsFontPx, Math.max(24, 4.3 * scale));
         }
-        drawSeaLabel(["Philippine", "Sea"], 128.5, 20.0, compact ? 7.5 : 10.5);
+        drawSeaLabel(["Philippine", "Sea"], 128.5, 20.0, compact ? 9.5 : 10.5);
     }
 
     // Solid orange PAR boundary
@@ -740,17 +931,107 @@ function getOrRenderBasemap(box, plotW, plotH, atlasPaths, provincesPath, showPa
         }
         ctx.strokeStyle = "#FF6B35";
         ctx.globalAlpha = 0.85;
-        ctx.lineWidth = (compact ? 1.8 : 2.6) * s;
+        ctx.lineWidth = (compact ? 2.0 : 2.6) * s;
         ctx.lineJoin = "miter";
         ctx.stroke();
         ctx.restore();
     }
+}
 
-    basemapCache.set(key, canvas);
-    while (basemapCache.size > MAX_BASEMAP_CACHE) {
-        basemapCache.delete(basemapCache.keys().next().value);
+export function disposeZoomBasemapSlot(slot) {
+    if (!slot) return;
+    if (slot.canvas) {
+        slot.canvas.width = 0;
+        slot.canvas.height = 0;
+    }
+    slot.canvas = null;
+    slot.key = "";
+}
+
+function getOrRenderBasemap(box, devW, devH, dpr, atlasPaths, provincesPath, showPar, scaleFactor, compact) {
+    if (typeof document === "undefined" || !atlasPaths) return null;
+    const safeW = Math.max(1, Math.round(devW));
+    const safeH = Math.max(1, Math.round(devH));
+    const safeDpr = Math.max(1, Number(dpr) || 1);
+    const key = `${box.join(",")}|${safeW}x${safeH}|${safeDpr.toFixed(3)}|${showPar ? 1 : 0}|${scaleFactor.toFixed(2)}|${provincesPath ? 1 : 0}|${compact ? 1 : 0}`;
+    if (basemapCache.has(key)) {
+        const hit = basemapCache.get(key);
+        basemapCache.delete(key);
+        basemapCache.set(key, hit);
+        return hit.canvas;
+    }
+
+    const canvas = document.createElement("canvas");
+    canvas.width = safeW;
+    canvas.height = safeH;
+    const ctx = canvas.getContext("2d");
+    if (!ctx) return null;
+    ctx.setTransform(safeDpr, 0, 0, safeDpr, 0, 0);
+    drawBasemapLayers(
+        ctx,
+        box,
+        safeW / safeDpr,
+        safeH / safeDpr,
+        atlasPaths,
+        provincesPath,
+        showPar,
+        scaleFactor,
+        compact,
+        safeDpr
+    );
+
+    const bytes = safeW * safeH * 4;
+    const maxBytes = getMaxBasemapBytes();
+    basemapCache.set(key, { canvas, bytes });
+    totalBasemapBytes += bytes;
+
+    while (basemapCache.size > MAX_BASEMAP_CACHE || (basemapCache.size > 1 && totalBasemapBytes > maxBytes)) {
+        const oldestKey = basemapCache.keys().next().value;
+        const oldest = basemapCache.get(oldestKey);
+        basemapCache.delete(oldestKey);
+        if (oldest) {
+            totalBasemapBytes = Math.max(0, totalBasemapBytes - oldest.bytes);
+            oldest.canvas.width = 0;
+            oldest.canvas.height = 0;
+        }
     }
     return canvas;
+}
+
+function getOrRenderZoomBasemap(slot, viewBox, devW, devH, dpr, atlasPaths, provincesPath, showPar, scaleFactor, compact) {
+    if (!slot || typeof document === "undefined" || !atlasPaths) return null;
+    const safeW = Math.max(1, Math.round(devW));
+    const safeH = Math.max(1, Math.round(devH));
+    const safeDpr = Math.max(1, Number(dpr) || 1);
+    const key = `${viewBox.map((n) => n.toFixed(4)).join(",")}|${safeW}x${safeH}|${safeDpr.toFixed(3)}|${showPar ? 1 : 0}|${scaleFactor.toFixed(2)}|${provincesPath ? 1 : 0}|${compact ? 1 : 0}`;
+    if (slot.canvas && slot.key === key) {
+        return slot.canvas;
+    }
+
+    if (!slot.canvas) {
+        slot.canvas = document.createElement("canvas");
+    }
+    if (slot.canvas.width !== safeW || slot.canvas.height !== safeH) {
+        slot.canvas.width = safeW;
+        slot.canvas.height = safeH;
+    }
+    const ctx = slot.canvas.getContext("2d");
+    if (!ctx) return null;
+    ctx.setTransform(safeDpr, 0, 0, safeDpr, 0, 0);
+    drawBasemapLayers(
+        ctx,
+        viewBox,
+        safeW / safeDpr,
+        safeH / safeDpr,
+        atlasPaths,
+        provincesPath,
+        showPar,
+        scaleFactor,
+        compact,
+        safeDpr
+    );
+    slot.key = key;
+    return slot.canvas;
 }
 
 export function drawOurForecastMap(
@@ -776,23 +1057,30 @@ export function drawOurForecastMap(
         margins = DEFAULT_LIVE_MARGINS,
         scaleFactor = 1,
         useBasemapCache = true,
+        dpr = 1,
+        camera = DEFAULT_CAMERA,
+        insetAxes = false,
+        backdropColor = "#ffffff",
+        zoomBasemapSlot = null,
     } = options;
 
-    const [west, south, east, north] = box;
-    const rect = getPlotRect(width, height, box, margins);
-    const plotW = rect.width;
-    const plotH = rect.height;
-    const scale = rect.scale;
-    const compact = width < 560;
+    const safeDpr = Math.max(1, Number(dpr) || 1);
+    const vp = getViewportTransform(width, height, box, margins, camera, safeDpr);
+    const plotW = vp.width;
+    const plotH = vp.height;
+    const scale = vp.scale;
+    const [vWest, vSouth, vEast, vNorth] = vp.viewBox;
+    const compact = width < MOBILE_BREAKPOINT_PX;
     const s = scaleFactor;
+    const zoomScale = Math.min(1.25, Math.pow(vp.zoom, 0.16));
 
     const trackCount = plot?.count || 0;
     const isDense = trackCount > 150;
     const isVeryDense = trackCount > 450;
 
-    // Clean white outer frame matching our Forcast.py figures
+    // Outer frame background (white for inline & export, dark slate for fullscreen modal)
     ctx.save();
-    ctx.fillStyle = "#ffffff";
+    ctx.fillStyle = backdropColor;
     ctx.fillRect(0, 0, width, height);
 
     // Optional centered 2-line bold title cleanly above the top map spine
@@ -812,174 +1100,165 @@ export function drawOurForecastMap(
         ctx.restore();
     }
 
-    ctx.translate(rect.x, rect.y);
+    ctx.translate(vp.x, vp.y);
 
-    // Clip to exact PlateCarree plot box
+    // Clip to exact physical-pixel-snapped PlateCarree plot box
     ctx.save();
     ctx.beginPath();
     ctx.rect(0, 0, plotW, plotH);
     ctx.clip();
 
-    const cachedBase =
-        useBasemapCache && atlasPaths
-            ? getOrRenderBasemap(box, plotW, plotH, atlasPaths, provincesPath, showPar, s)
-            : null;
-
-    if (cachedBase) {
-        ctx.drawImage(cachedBase, 0, 0, plotW, plotH);
-    } else {
-        // Fallback direct draw (used for high-res exports if desired)
-        ctx.fillStyle = "#87CEEB";
-        ctx.fillRect(0, 0, plotW, plotH);
-        const shifts = [];
-        if (west < -180) shifts.push(-360);
-        shifts.push(0);
-        if (east > 180) shifts.push(360);
-        if (atlasPaths) {
-            for (const shift of shifts) {
-                ctx.save();
-                ctx.translate((shift - west) * scale, north * scale);
-                ctx.scale(scale, scale);
-                ctx.fillStyle = "#DEB887";
-                ctx.fill(atlasPaths.coast);
-                ctx.save();
-                ctx.globalAlpha = 0.7;
-                ctx.strokeStyle = "#654321";
-                ctx.lineWidth = (0.8 * s) / scale;
-                ctx.stroke(atlasPaths.borders);
-                ctx.restore();
-                ctx.strokeStyle = "#8B4513";
-                ctx.lineWidth = (0.85 * s) / scale;
-                ctx.stroke(atlasPaths.coast);
-                ctx.restore();
+    const isZoomed = vp.zoom > 1.001;
+    let offBasemap = null;
+    if (atlasPaths && useBasemapCache) {
+        if (isZoomed) {
+            if (zoomBasemapSlot) {
+                offBasemap = getOrRenderZoomBasemap(
+                    zoomBasemapSlot,
+                    vp.viewBox,
+                    vp.devW,
+                    vp.devH,
+                    safeDpr,
+                    atlasPaths,
+                    provincesPath,
+                    showPar,
+                    s,
+                    compact
+                );
             }
-        }
-        if (provincesPath && east >= 115 && west <= 128 && north >= 4 && south <= 22) {
-            ctx.save();
-            ctx.translate(-west * scale, north * scale);
-            ctx.scale(scale, scale);
-            ctx.fillStyle = "#DEB887";
-            ctx.fill(provincesPath);
-            ctx.globalAlpha = 0.52;
-            ctx.strokeStyle = "#654321";
-            ctx.lineWidth = (0.5 * s) / scale;
-            ctx.stroke(provincesPath);
-            ctx.restore();
-        }
-        const lonStep = east - west <= 60 ? 5 : 10;
-        const latStep = north - south <= 40 ? 5 : 10;
-        ctx.save();
-        ctx.strokeStyle = "rgba(128, 128, 128, 0.5)";
-        ctx.lineWidth = 0.65 * s;
-        ctx.setLineDash([3 * s, 3 * s]);
-        ctx.beginPath();
-        for (let lon = Math.ceil(west / lonStep) * lonStep; lon < east; lon += lonStep) {
-            const px = (lon - west) * scale;
-            if (px <= 0.5 || px >= plotW - 0.5) continue;
-            ctx.moveTo(px, 0);
-            ctx.lineTo(px, plotH);
-        }
-        for (let lat = Math.ceil(south / latStep) * latStep; lat <= north; lat += latStep) {
-            const py = (north - lat) * scale;
-            if (py <= 0.5 || py >= plotH - 0.5) continue;
-            ctx.moveTo(0, py);
-            ctx.lineTo(plotW, py);
-        }
-        ctx.stroke();
-        ctx.setLineDash([]);
-        ctx.restore();
-
-        if (east - west <= 95 && plotW >= 240) {
-            const drawSea = (lines, lon, lat, fontPx) => {
-                const px = (lon - west) * scale;
-                const py = (north - lat) * scale;
-                if (px < 18 || px > plotW - 18 || py < 18 || py > plotH - 18) return;
-                ctx.save();
-                ctx.fillStyle = "rgba(0, 0, 128, 0.5)";
-                ctx.font = `italic 700 ${Math.round(fontPx * s)}px Inter, "DejaVu Sans", system-ui, sans-serif`;
-                ctx.textAlign = "center";
-                ctx.textBaseline = "middle";
-                const lineH = Math.round(fontPx * 1.18 * s);
-                const startY = py - ((lines.length - 1) * lineH) / 2;
-                lines.forEach((ln, idx) => ctx.fillText(ln, px, startY + idx * lineH));
-                ctx.restore();
-            };
-            if (east - west <= 60 && plotW >= 380) {
-                drawSea(["West Philippine", "Sea"], 117.2, 13.0, 6.5);
-            }
-            drawSea(["Philippine", "Sea"], 128.5, 20.0, 10.5);
-        }
-
-        if (showPar && east >= 115 && west <= 135 && north >= 5 && south <= 25) {
-            ctx.save();
-            ctx.beginPath();
-            for (let i = 0; i < PAR.length; i++) {
-                const [lat, lon] = PAR[i];
-                const px = (lon - west) * scale;
-                const py = (north - lat) * scale;
-                if (i === 0) ctx.moveTo(px, py);
-                else ctx.lineTo(px, py);
-            }
-            ctx.strokeStyle = "#FF6B35";
-            ctx.globalAlpha = 0.85;
-            ctx.lineWidth = 2.6 * s;
-            ctx.lineJoin = "miter";
-            ctx.stroke();
-            ctx.restore();
+        } else {
+            offBasemap = getOrRenderBasemap(
+                box,
+                vp.devW,
+                vp.devH,
+                safeDpr,
+                atlasPaths,
+                provincesPath,
+                showPar,
+                s,
+                compact
+            );
         }
     }
+
+    if (offBasemap) {
+        // 1:1 physical-pixel blit (zero bilinear resampling on fractional DPRs & respects prior ctx.translate!)
+        const curT = ctx.getTransform();
+        ctx.save();
+        ctx.setTransform(1, 0, 0, 1, 0, 0);
+        ctx.imageSmoothingEnabled = false;
+        ctx.drawImage(offBasemap, Math.round(curT.e), Math.round(curT.f));
+        ctx.restore();
+    } else {
+        drawBasemapLayers(
+            ctx,
+            vp.viewBox,
+            plotW,
+            plotH,
+            atlasPaths,
+            provincesPath,
+            showPar,
+            s,
+            compact,
+            safeDpr
+        );
+    }
+
+    // Viewport culling bounds in normalized [0..1] basin coordinates
+    const ringRadius = (isVeryDense ? 2.2 : isDense ? 2.6 : compact ? 2.65 : 3.3) * s * zoomScale;
+    const ringLineW = (isVeryDense ? 1.1 : isDense ? 1.3 : 1.55) * s * zoomScale;
+    const padNormX = ((ringRadius * 2 + 6) / Math.max(1, vp.contentW));
+    const padNormY = ((ringRadius * 2 + 6) / Math.max(1, vp.contentH));
+    const cMinX = vp.normMinX - padNormX;
+    const cMaxX = vp.normMaxX + padNormX;
+    const cMinY = vp.normMinY - padNormY;
+    const cMaxY = vp.normMaxY + padNormY;
+
+    const toPxX = (x) => (x - vp.normMinX) * vp.contentW;
+    const toPxY = (y) => (y - vp.normMinY) * vp.contentH;
 
     // Ensemble track segments (#404040, matching Forcast.py / fnv3_large_plotter.py)
     ctx.save();
     ctx.strokeStyle = "#404040";
     ctx.globalAlpha = isVeryDense ? 0.5 : isDense ? 0.58 : 0.72;
-    ctx.lineWidth = (isVeryDense ? 1.05 : isDense ? 1.35 : compact ? 1.55 : 2.0) * s;
+    ctx.lineWidth = (isVeryDense ? 1.05 : isDense ? 1.35 : compact ? 1.55 : 2.0) * s * zoomScale;
     ctx.lineJoin = "round";
     ctx.lineCap = "round";
     ctx.beginPath();
+    let segCount = 0;
     for (const path of plot?.paths || []) {
-        for (let i = 0; i < path.length; i++) {
-            const px = path[i].x * plotW;
-            const py = path[i].y * plotH;
-            if (i === 0) ctx.moveTo(px, py);
-            else ctx.lineTo(px, py);
+        for (let i = 1; i < path.length; i++) {
+            const a = path[i - 1];
+            const b = path[i];
+            if (
+                (a.x < cMinX && b.x < cMinX) ||
+                (a.x > cMaxX && b.x > cMaxX) ||
+                (a.y < cMinY && b.y < cMinY) ||
+                (a.y > cMaxY && b.y > cMaxY)
+            ) {
+                continue;
+            }
+            ctx.moveTo(toPxX(a.x), toPxY(a.y));
+            ctx.lineTo(toPxX(b.x), toPxY(b.y));
+            segCount += 1;
+            if (segCount >= 2500) {
+                ctx.stroke();
+                ctx.beginPath();
+                segCount = 0;
+            }
         }
     }
-    ctx.stroke();
+    if (segCount > 0) ctx.stroke();
     ctx.restore();
 
-    // Pressure donut ring markers ordered weakest -> strongest so intense cores draw on top
-    const fixes = plot?.fixes || [];
-    const ringRadius = (isVeryDense ? 2.2 : isDense ? 2.6 : compact ? 2.7 : 3.3) * s;
-    const ringLineW = (isVeryDense ? 1.1 : isDense ? 1.3 : 1.55) * s;
-
-    const ringBuckets = new Map();
-    const nullPts = [];
-    for (const fix of fixes) {
-        const col = getPressureColor(fix.point[4]);
-        if (!col) {
-            nullPts.push([fix.x * plotW, fix.y * plotH]);
-            continue;
+    // Pre-bucketed pressure donut ring markers ordered weakest -> strongest with Skia-safe chunking
+    let ringBuckets = plot?.ringBuckets;
+    let nullFixes = plot?.nullFixes;
+    if (!(ringBuckets instanceof Map)) {
+        ringBuckets = new Map();
+        nullFixes = [];
+        for (const fix of plot?.fixes || []) {
+            const col = getPressureColor(fix.point[4]);
+            if (!col) {
+                nullFixes.push(fix);
+                continue;
+            }
+            let arr = ringBuckets.get(col);
+            if (!arr) {
+                arr = [];
+                ringBuckets.set(col, arr);
+            }
+            arr.push(fix);
         }
-        let arr = ringBuckets.get(col);
-        if (!arr) {
-            arr = [];
-            ringBuckets.set(col, arr);
-        }
-        arr.push([fix.x * plotW, fix.y * plotH]);
     }
 
     if (ringBuckets.size > 0) {
+        const haloR = ringRadius * 1.25;
         ctx.save();
-        ctx.fillStyle = isVeryDense ? "rgba(0, 0, 0, 0.14)" : "rgba(0, 0, 0, 0.2)";
+        ctx.fillStyle = isVeryDense
+            ? "rgba(0, 0, 0, 0.13)"
+            : compact
+            ? "rgba(0, 0, 0, 0.15)"
+            : "rgba(0, 0, 0, 0.18)";
         ctx.beginPath();
-        for (const pts of ringBuckets.values()) {
-            for (const [px, py] of pts) {
-                ctx.moveTo(px + ringRadius * 1.4, py);
-                ctx.arc(px, py, ringRadius * 1.4, 0, Math.PI * 2);
+        let arcCount = 0;
+        for (const list of ringBuckets.values()) {
+            for (let i = 0; i < list.length; i++) {
+                const fx = list[i];
+                if (fx.x < cMinX || fx.x > cMaxX || fx.y < cMinY || fx.y > cMaxY) continue;
+                const px = toPxX(fx.x);
+                const py = toPxY(fx.y);
+                ctx.moveTo(px + haloR, py);
+                ctx.arc(px, py, haloR, 0, Math.PI * 2);
+                arcCount += 1;
+                if (arcCount >= ARC_CHUNK_SIZE) {
+                    ctx.fill();
+                    ctx.beginPath();
+                    arcCount = 0;
+                }
             }
         }
-        ctx.fill();
+        if (arcCount > 0) ctx.fill();
         ctx.restore();
     }
 
@@ -987,26 +1266,49 @@ export function drawOurForecastMap(
     ctx.lineWidth = ringLineW;
     ctx.globalAlpha = isVeryDense ? 0.92 : isDense ? 0.96 : 1;
 
-    if (nullPts.length > 0 && !isVeryDense) {
+    if (nullFixes && nullFixes.length > 0 && !isVeryDense) {
+        const nr = ringRadius * 0.85;
         ctx.strokeStyle = "#64748b";
         ctx.beginPath();
-        for (const [px, py] of nullPts) {
-            ctx.moveTo(px + ringRadius * 0.85, py);
-            ctx.arc(px, py, ringRadius * 0.85, 0, Math.PI * 2);
+        let arcCount = 0;
+        for (let i = 0; i < nullFixes.length; i++) {
+            const fx = nullFixes[i];
+            if (fx.x < cMinX || fx.x > cMaxX || fx.y < cMinY || fx.y > cMaxY) continue;
+            const px = toPxX(fx.x);
+            const py = toPxY(fx.y);
+            ctx.moveTo(px + nr, py);
+            ctx.arc(px, py, nr, 0, Math.PI * 2);
+            arcCount += 1;
+            if (arcCount >= ARC_CHUNK_SIZE) {
+                ctx.stroke();
+                ctx.beginPath();
+                arcCount = 0;
+            }
         }
-        ctx.stroke();
+        if (arcCount > 0) ctx.stroke();
     }
 
     for (const range of PRESSURE_DRAW_ORDER) {
-        const pts = ringBuckets.get(range.color);
-        if (!pts || !pts.length) continue;
+        const list = ringBuckets.get(range.color);
+        if (!list || !list.length) continue;
         ctx.strokeStyle = range.color;
         ctx.beginPath();
-        for (const [px, py] of pts) {
+        let arcCount = 0;
+        for (let i = 0; i < list.length; i++) {
+            const fx = list[i];
+            if (fx.x < cMinX || fx.x > cMaxX || fx.y < cMinY || fx.y > cMaxY) continue;
+            const px = toPxX(fx.x);
+            const py = toPxY(fx.y);
             ctx.moveTo(px + ringRadius, py);
             ctx.arc(px, py, ringRadius, 0, Math.PI * 2);
+            arcCount += 1;
+            if (arcCount >= ARC_CHUNK_SIZE) {
+                ctx.stroke();
+                ctx.beginPath();
+                arcCount = 0;
+            }
         }
-        ctx.stroke();
+        if (arcCount > 0) ctx.stroke();
     }
     ctx.restore();
 
@@ -1018,12 +1320,12 @@ export function drawOurForecastMap(
 
         if (plot.meanPaths.length > 0) {
             ctx.strokeStyle = "#ffffff";
-            ctx.lineWidth = (compact ? 3.4 : 4.8) * s;
+            ctx.lineWidth = (compact ? 3.4 : 4.8) * s * zoomScale;
             ctx.beginPath();
             for (const path of plot.meanPaths) {
                 for (let i = 0; i < path.length; i++) {
-                    const px = path[i].x * plotW;
-                    const py = path[i].y * plotH;
+                    const px = toPxX(path[i].x);
+                    const py = toPxY(path[i].y);
                     if (i === 0) ctx.moveTo(px, py);
                     else ctx.lineTo(px, py);
                 }
@@ -1031,18 +1333,19 @@ export function drawOurForecastMap(
             ctx.stroke();
 
             ctx.strokeStyle = "#111111";
-            ctx.lineWidth = (compact ? 2.0 : 2.8) * s;
+            ctx.lineWidth = (compact ? 2.0 : 2.8) * s * zoomScale;
             ctx.stroke();
         }
 
-        const dotR = (compact ? 2.1 : 2.7) * s;
+        const dotR = (compact ? 2.1 : 2.7) * s * zoomScale;
         ctx.fillStyle = "#111111";
         ctx.strokeStyle = "#ffffff";
         ctx.lineWidth = 1.2 * s;
         ctx.beginPath();
         for (const node of plot.meanFixes || []) {
-            const px = node.x * plotW;
-            const py = node.y * plotH;
+            if (node.x < cMinX || node.x > cMaxX || node.y < cMinY || node.y > cMaxY) continue;
+            const px = toPxX(node.x);
+            const py = toPxY(node.y);
             ctx.moveTo(px + dotR, py);
             ctx.arc(px, py, dotR, 0, Math.PI * 2);
         }
@@ -1051,10 +1354,10 @@ export function drawOurForecastMap(
         ctx.restore();
     }
 
-    // Visual highlight reticle around hovered/tapped fix
+    // Visual highlight reticle around hovered/tapped fix (used for exports / callers passing hoveredFix)
     if (hoveredFix) {
-        const hx = hoveredFix.x * plotW;
-        const hy = hoveredFix.y * plotH;
+        const hx = toPxX(hoveredFix.x);
+        const hy = toPxY(hoveredFix.y);
         const hCol = hoveredFix.member === "mean" ? "#111111" : getPressureColor(hoveredFix.point[4]) || "#0f172a";
         ctx.save();
         ctx.beginPath();
@@ -1120,48 +1423,103 @@ export function drawOurForecastMap(
         ctx.restore();
     }
 
-    ctx.restore(); // End clip to plot box
-
-    // Dynamic axis tick skipping so degree labels never collide
-    const lonStep = east - west <= 60 ? 5 : 10;
-    const latStep = north - south <= 40 ? 5 : 10;
-    const lonCount = Math.max(1, Math.floor((east - west) / lonStep));
-    const latCount = Math.max(1, Math.floor((north - south) / latStep));
-    const lonSkip = plotW / lonCount < (compact ? 46 : 56) * s ? 2 : 1;
+    // Dynamic axis tick skipping based on active visible viewBox span
+    const lonStep = getDynamicGridStep(vEast - vWest);
+    const latStep = getDynamicGridStep(vNorth - vSouth);
+    const lonCount = Math.max(1, Math.floor((vEast - vWest) / lonStep));
+    const latCount = Math.max(1, Math.floor((vNorth - vSouth) / latStep));
+    const lonSkip = plotW / lonCount < (compact ? 50 : 58) * s ? 2 : 1;
     const latSkip = plotH / latCount < (compact ? 28 : 34) * s ? 2 : 1;
 
-    ctx.save();
-    ctx.fillStyle = "#000000";
-    ctx.font = `700 ${Math.round((compact ? 9.5 : 11.5) * s)}px Inter, "DejaVu Sans", system-ui, sans-serif`;
+    // Crisp translucent inset pill chips on mobile (< 560px) — zero fuzzy strokeText halos!
+    if (insetAxes) {
+        const fontPx = Math.round(9.5 * s);
+        const padX = 3.5 * s;
+        const padY = 1.5 * s;
+        const chipH = fontPx + padY * 2;
 
-    ctx.textAlign = "center";
-    ctx.textBaseline = "top";
-    let lonIdx = 0;
-    for (let lon = Math.ceil(west / lonStep) * lonStep; lon < east; lon += lonStep, lonIdx++) {
-        if (lonIdx % lonSkip !== 0) continue;
-        const px = (lon - west) * scale;
-        if (px < 16 * s || px > plotW - 16 * s) continue;
-        const labelLon = wrapLonDelta(lon);
-        const dir =
-            labelLon === 0 || Math.abs(labelLon) === 180 ? "" : labelLon < 0 ? "W" : "E";
-        ctx.fillText(`${Math.abs(labelLon)}°${dir}`, px, plotH + Math.round(5 * s));
+        ctx.save();
+        ctx.font = `700 ${fontPx}px Inter, "DejaVu Sans", system-ui, sans-serif`;
+        ctx.textBaseline = "middle";
+
+        ctx.textAlign = "center";
+        let lonIdx = 0;
+        for (let lon = Math.ceil(vWest / lonStep) * lonStep; lon < vEast; lon += lonStep, lonIdx++) {
+            if (lonIdx % lonSkip !== 0) continue;
+            const px = (lon - vWest) * scale;
+            if (px < 40 * s || px > plotW - 18 * s) continue;
+            const labelLon = wrapLonDelta(lon);
+            const dir = labelLon === 0 || Math.abs(labelLon) === 180 ? "" : labelLon < 0 ? "W" : "E";
+            const label = `${Math.abs(labelLon)}°${dir}`;
+            const tw = ctx.measureText(label).width;
+            const cw = tw + padX * 2;
+            const cx = Math.round(px - cw / 2);
+            const cy = Math.round(plotH - chipH - 4 * s);
+            ctx.fillStyle = "rgba(255, 255, 255, 0.86)";
+            drawRoundedRectPath(ctx, cx, cy, cw, chipH, 2.5 * s);
+            ctx.fill();
+            ctx.fillStyle = "#0f172a";
+            ctx.fillText(label, cx + cw / 2, cy + chipH / 2 + 0.5);
+        }
+
+        ctx.textAlign = "left";
+        let latIdx = 0;
+        for (let lat = Math.ceil(vSouth / latStep) * latStep; lat <= vNorth; lat += latStep, latIdx++) {
+            if (latIdx % latSkip !== 0) continue;
+            const py = (vNorth - lat) * scale;
+            if (py < 14 * s || py > plotH - 24 * s) continue;
+            const dir = lat === 0 ? "" : lat < 0 ? "S" : "N";
+            const label = `${Math.abs(lat)}°${dir}`;
+            const tw = ctx.measureText(label).width;
+            const cw = tw + padX * 2;
+            const cx = Math.round(4 * s);
+            const cy = Math.round(py - chipH / 2);
+            ctx.fillStyle = "rgba(255, 255, 255, 0.86)";
+            drawRoundedRectPath(ctx, cx, cy, cw, chipH, 2.5 * s);
+            ctx.fill();
+            ctx.fillStyle = "#0f172a";
+            ctx.fillText(label, cx + padX, cy + chipH / 2 + 0.5);
+        }
+        ctx.restore();
     }
 
-    ctx.textAlign = "right";
-    ctx.textBaseline = "middle";
-    let latIdx = 0;
-    for (let lat = Math.ceil(south / latStep) * latStep; lat <= north; lat += latStep, latIdx++) {
-        if (latIdx % latSkip !== 0) continue;
-        const py = (north - lat) * scale;
-        if (py < 8 * s || py > plotH - 8 * s) continue;
-        const dir = lat === 0 ? "" : lat < 0 ? "S" : "N";
-        ctx.fillText(`${Math.abs(lat)}°${dir}`, -Math.round(6 * s), py);
-    }
-    ctx.restore();
+    ctx.restore(); // End clip to plot box
 
-    // Crisp outer border spine matching Cartopy
-    ctx.strokeStyle = "#000000";
-    ctx.lineWidth = Math.max(1, 1.2 * s);
+    // External Cartopy tick labels on desktop & exports
+    if (!insetAxes) {
+        ctx.save();
+        ctx.fillStyle = backdropColor === "#ffffff" ? "#000000" : "#e2e8f0";
+        ctx.font = `700 ${Math.round((compact ? 9.5 : 11.5) * s)}px Inter, "DejaVu Sans", system-ui, sans-serif`;
+
+        ctx.textAlign = "center";
+        ctx.textBaseline = "top";
+        let lonIdx = 0;
+        for (let lon = Math.ceil(vWest / lonStep) * lonStep; lon < vEast; lon += lonStep, lonIdx++) {
+            if (lonIdx % lonSkip !== 0) continue;
+            const px = (lon - vWest) * scale;
+            if (px < 16 * s || px > plotW - 16 * s) continue;
+            const labelLon = wrapLonDelta(lon);
+            const dir =
+                labelLon === 0 || Math.abs(labelLon) === 180 ? "" : labelLon < 0 ? "W" : "E";
+            ctx.fillText(`${Math.abs(labelLon)}°${dir}`, px, plotH + Math.round(5 * s));
+        }
+
+        ctx.textAlign = "right";
+        ctx.textBaseline = "middle";
+        let latIdx = 0;
+        for (let lat = Math.ceil(vSouth / latStep) * latStep; lat <= vNorth; lat += latStep, latIdx++) {
+            if (latIdx % latSkip !== 0) continue;
+            const py = (vNorth - lat) * scale;
+            if (py < 8 * s || py > plotH - 8 * s) continue;
+            const dir = lat === 0 ? "" : lat < 0 ? "S" : "N";
+            ctx.fillText(`${Math.abs(lat)}°${dir}`, -Math.round(6 * s), py);
+        }
+        ctx.restore();
+    }
+
+    // Crisp outer border spine snapped to physical pixels
+    ctx.strokeStyle = backdropColor === "#ffffff" ? "#000000" : "rgba(148, 163, 184, 0.7)";
+    ctx.lineWidth = Math.max(1 / safeDpr, Math.round(1.2 * s * safeDpr) / safeDpr);
     ctx.strokeRect(0, 0, plotW, plotH);
 
     ctx.restore();
@@ -1220,11 +1578,17 @@ export function renderExportPngBlob({
         margins: EXPORT_MARGINS,
         scaleFactor: 1.35,
         useBasemapCache: false,
+        dpr: 1,
+        camera: DEFAULT_CAMERA,
+        insetAxes: false,
+        backdropColor: "#ffffff",
     });
 
     return new Promise((resolve, reject) => {
         canvas.toBlob(
             (blob) => {
+                canvas.width = 0;
+                canvas.height = 0;
                 if (blob) resolve(blob);
                 else reject(new Error("PNG encoding failed"));
             },
@@ -1339,6 +1703,10 @@ export function renderComparisonGridPngBlob({
                     margins: panelMargins,
                     scaleFactor: 0.9,
                     useBasemapCache: true,
+                    dpr: 1,
+                    camera: DEFAULT_CAMERA,
+                    insetAxes: false,
+                    backdropColor: "#ffffff",
                 }
             );
             ctx.restore();
@@ -1407,6 +1775,8 @@ export function renderComparisonGridPngBlob({
     return new Promise((resolve, reject) => {
         canvas.toBlob(
             (blob) => {
+                canvas.width = 0;
+                canvas.height = 0;
                 if (blob) resolve(blob);
                 else reject(new Error("Comparison PNG encoding failed"));
             },

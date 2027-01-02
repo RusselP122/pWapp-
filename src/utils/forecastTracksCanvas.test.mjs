@@ -5,8 +5,15 @@ import {
     TRACK_BASINS,
     PRESSURE_RANGES,
     EXPORT_MARGINS,
+    MOBILE_BREAKPOINT_PX,
+    MOBILE_INSET_MARGINS,
+    DEFAULT_LIVE_MARGINS,
+    DEFAULT_CAMERA,
     getPressureColor,
     getPlotRect,
+    getViewportTransform,
+    normToPlotPx,
+    computeFitTracksCamera,
     getBasinAspect,
     wrapLonDelta,
     parseEnsembleTrackCsv,
@@ -237,4 +244,84 @@ test("parseEnsembleTrackCsv extracts official Control/Mean tracks matching forec
     assert.equal(sp.label, "Mean");
     assert.equal(wp.label, "Control");
     assert.equal(aigefsRun.totalMembers, 1); // sample=0 only (sample=-1 excluded from member count)
+});
+
+test("getViewportTransform preserves uniform PlateCarree scaling, clamps bounds, and snaps physical pixels", () => {
+    for (const dpr of [1, 2.625, 2.75, 3]) {
+        for (const zoom of [1, 2.5, 4]) {
+            for (const basin of Object.values(TRACK_BASINS)) {
+                const vp = getViewportTransform(
+                    360,
+                    700,
+                    basin.box,
+                    MOBILE_INSET_MARGINS,
+                    { zoom, cx: 0.99, cy: 0.01 },
+                    dpr
+                );
+                assert.ok(vp.normMinX >= -1e-9 && vp.normMaxX <= 1 + 1e-9, `${basin.id} X out of bounds`);
+                assert.ok(vp.normMinY >= -1e-9 && vp.normMaxY <= 1 + 1e-9, `${basin.id} Y out of bounds`);
+                assert.equal(vp.devW, Math.round(vp.width * dpr));
+                assert.equal(vp.devH, Math.round(vp.height * dpr));
+                const [vw, vs, ve, vn] = vp.viewBox;
+                const scaleX = vp.width / (ve - vw);
+                const scaleY = vp.height / (vn - vs);
+                assert.ok(Math.abs(scaleX - scaleY) < 0.15, `${basin.id} @${zoom}x distorted: ${scaleX} vs ${scaleY}`);
+            }
+        }
+    }
+
+    const baseVp = getViewportTransform(720, 540, TRACK_BASINS.wp.box, DEFAULT_LIVE_MARGINS, DEFAULT_CAMERA, 2);
+    const [px, py] = normToPlotPx(0.5, 0.5, baseVp);
+    assert.ok(Math.abs(px - (baseVp.x + baseVp.width / 2)) < 1e-6);
+    assert.ok(Math.abs(py - (baseVp.y + baseVp.height / 2)) < 1e-6);
+    assert.equal(MOBILE_BREAKPOINT_PX, 560);
+});
+
+test("buildBasinPlot pre-buckets ringBuckets/nullFixes and computeFitTracksCamera handles empty, single, and clustered tracks", () => {
+    const emptyPlot = buildBasinPlot(null, TRACK_BASINS.au.box, 120);
+    assert.ok(emptyPlot.ringBuckets instanceof Map);
+    assert.equal(emptyPlot.nullFixes.length, 0);
+    assert.deepEqual(
+        computeFitTracksCamera(emptyPlot, 360, 180, TRACK_BASINS.au.box, MOBILE_INSET_MARGINS, 4),
+        DEFAULT_CAMERA
+    );
+
+    const run = {
+        step: 6,
+        maxLead: 48,
+        tracks: [
+            {
+                member: "01",
+                id: "01S",
+                points: [
+                    [0, -14, 150, 35, 998],
+                    [6, -15, 152, 45, 985],
+                    [12, -16, 154, 60, null],
+                ],
+            },
+            {
+                member: "02",
+                id: "01S",
+                points: [
+                    [0, -14.5, 151, 30, 1002],
+                    [6, -15.5, 153, 55, 965],
+                ],
+            },
+        ],
+        meanTracks: [],
+    };
+    const plot = buildBasinPlot(run, TRACK_BASINS.au.box, 12);
+    let bucketCount = plot.nullFixes.length;
+    for (const arr of plot.ringBuckets.values()) bucketCount += arr.length;
+    assert.equal(bucketCount, plot.fixes.length);
+    assert.equal(plot.nullFixes.length, 1);
+
+    const fit = computeFitTracksCamera(plot, 360, 180, TRACK_BASINS.au.box, MOBILE_INSET_MARGINS, 4);
+    assert.ok(fit.zoom >= 1.25 && fit.zoom <= 4, `Unexpected zoom: ${fit.zoom}`);
+    assert.ok(fit.cx > 0.5 && fit.cy < 0.5, `Expected east-north cluster center, got ${fit.cx}, ${fit.cy}`);
+
+    // Single-point storm should clamp cleanly to <= maxZoom without blowing up
+    const singlePoint = { fixes: [{ x: 0.5, y: 0.5, point: [0, -20, 130, 30, 1000] }], meanFixes: [] };
+    const singleFit = computeFitTracksCamera(singlePoint, 360, 180, TRACK_BASINS.au.box, MOBILE_INSET_MARGINS, 4);
+    assert.ok(singleFit.zoom >= 1.25 && singleFit.zoom <= 4);
 });

@@ -249,7 +249,7 @@ const Forecast = () => {
     stormsIndex.length > 0;
 
   return (
-    <section className="bg-slate-950 py-5 sm:py-8 md:py-10 relative overflow-x-hidden selection:bg-cyan-500 selection:text-white">
+    <section className="bg-slate-950 py-3 sm:py-8 md:py-10 relative overflow-x-hidden selection:bg-cyan-500 selection:text-white">
       <style>{`
         .bg-grid-pattern {
           background-image: linear-gradient(to right, rgba(255,255,255,0.015) 1px, transparent 1px),
@@ -286,13 +286,13 @@ const Forecast = () => {
 
       <div className="absolute inset-0 bg-grid-pattern pointer-events-none z-0" />
 
-      <div className="max-w-6xl mx-auto px-3 sm:px-4 md:px-6 relative z-10 flex flex-col gap-4 sm:gap-5 md:gap-6">
+      <div className="max-w-6xl mx-auto px-2 sm:px-4 md:px-6 relative z-10 flex flex-col gap-3 sm:gap-5 md:gap-6">
         {/* Header */}
-        <header className="custom-glass rounded-2xl sm:rounded-3xl p-3.5 sm:p-5 md:p-6 shadow-2xl flex flex-col xl:flex-row justify-between items-start xl:items-center gap-3.5 sm:gap-5 border-b border-white/5 relative overflow-hidden">
+        <header className="custom-glass rounded-2xl sm:rounded-3xl p-3 sm:p-5 md:p-6 shadow-2xl flex flex-col xl:flex-row justify-between items-start xl:items-center gap-2.5 sm:gap-5 border-b border-white/5 relative overflow-hidden">
           <div className="absolute top-0 right-0 w-72 h-72 bg-gradient-to-br from-cyan-500/10 to-indigo-500/10 rounded-full blur-3xl pointer-events-none" />
 
           <div className="min-w-0">
-            <div className="flex items-center gap-2 mb-1.5">
+            <div className="flex items-center gap-2 mb-1">
               <span className="w-2 h-2 rounded-full bg-cyan-400 animate-pulse shadow-[0_0_8px_rgba(34,211,238,0.7)]" />
               <span className="text-[10px] sm:text-xs font-black uppercase tracking-widest text-slate-400">
                 Meteorological Guidance
@@ -301,15 +301,15 @@ const Forecast = () => {
             <h1 className="text-xl sm:text-2xl md:text-3xl font-black text-white tracking-tight bg-gradient-to-r from-white via-slate-100 to-slate-300 bg-clip-text text-transparent">
               Forecast Models
             </h1>
-            <p className="text-xs md:text-sm text-slate-400 max-w-xl mt-1 leading-relaxed">
+            <p className="hidden sm:block text-xs md:text-sm text-slate-400 max-w-xl mt-1 leading-relaxed">
               Live ensemble cyclone tracks rendered directly from model data with cumulative forecast-hour playback and instant PNG export.
             </p>
           </div>
 
-          <div className="grid grid-cols-2 sm:flex sm:flex-wrap items-center gap-2 w-full xl:w-auto shrink-0 z-10">
+          <div className="grid grid-cols-3 sm:flex sm:flex-wrap items-center gap-1.5 sm:gap-2 w-full xl:w-auto shrink-0 z-10">
             <a
               href="/spaghetti"
-              className="px-3 py-2 sm:py-2.5 bg-slate-900/80 hover:bg-slate-800 border border-white/10 hover:border-slate-500 rounded-xl text-[11px] font-black tracking-wide text-slate-300 hover:text-white transition-all shadow-lg flex items-center justify-center gap-1.5 cursor-pointer"
+              className="px-2 sm:px-3 py-2 sm:py-2.5 bg-slate-900/80 hover:bg-slate-800 border border-white/10 hover:border-slate-500 rounded-xl text-[10px] sm:text-[11px] font-black tracking-wide text-slate-300 hover:text-white transition-all shadow-lg flex items-center justify-center gap-1 sm:gap-1.5 cursor-pointer whitespace-nowrap"
             >
               <Map className="w-3.5 h-3.5 text-cyan-400 shrink-0" />
               <span>SPAGHETTI</span>
@@ -317,7 +317,7 @@ const Forecast = () => {
 
             <a
               href="/cluster"
-              className="px-3 py-2 sm:py-2.5 bg-slate-900/80 hover:bg-slate-800 border border-white/10 hover:border-slate-500 rounded-xl text-[11px] font-black tracking-wide text-slate-300 hover:text-white transition-all shadow-lg flex items-center justify-center gap-1.5 cursor-pointer"
+              className="px-2 sm:px-3 py-2 sm:py-2.5 bg-slate-900/80 hover:bg-slate-800 border border-white/10 hover:border-slate-500 rounded-xl text-[10px] sm:text-[11px] font-black tracking-wide text-slate-300 hover:text-white transition-all shadow-lg flex items-center justify-center gap-1 sm:gap-1.5 cursor-pointer whitespace-nowrap"
             >
               <GitBranch className="w-3.5 h-3.5 text-cyan-400 shrink-0" />
               <span>CLUSTERS</span>
@@ -326,14 +326,15 @@ const Forecast = () => {
             <button
               type="button"
               onClick={() => setCompareMode((v) => !v)}
-              className={`col-span-2 sm:col-span-1 px-3.5 py-2 sm:py-2.5 rounded-xl text-[11px] font-black tracking-wide transition-all border flex items-center justify-center gap-2 cursor-pointer shadow-lg ${
+              className={`px-2 sm:px-3.5 py-2 sm:py-2.5 rounded-xl text-[10px] sm:text-[11px] font-black tracking-wide transition-all border flex items-center justify-center gap-1 sm:gap-2 cursor-pointer shadow-lg whitespace-nowrap ${
                 compareMode
                   ? "bg-cyan-500/15 border-cyan-500/40 text-cyan-400"
                   : "bg-slate-900/80 border-white/10 text-slate-300 hover:text-white"
               }`}
             >
               <Grid className="w-3.5 h-3.5 text-cyan-400 shrink-0" />
-              <span>{compareMode ? "SINGLE MODEL" : "COMPARISON GRID"}</span>
+              <span className="sm:hidden">{compareMode ? "SINGLE" : "COMPARE"}</span>
+              <span className="hidden sm:inline">{compareMode ? "SINGLE MODEL" : "COMPARISON GRID"}</span>
             </button>
           </div>
         </header>
@@ -512,7 +513,6 @@ const Forecast = () => {
             modelInfoMap={MODEL_INFO}
             selectedCycleTime={activeCycle}
             horizon={horizon}
-            onHorizonChange={handleHorizonChange}
             basinKey={basinKey}
             onBasinChange={setBasinKey}
             leadHour={leadHour}
@@ -528,7 +528,7 @@ const Forecast = () => {
         ) : (
           <div className="grid grid-cols-1 lg:grid-cols-[2fr_1fr] gap-5 sm:gap-6 items-start">
             {/* Left: Interactive Canvas Viewer or TCTrackMap */}
-            <div className="custom-glass rounded-2xl sm:rounded-3xl p-3 sm:p-4 shadow-2xl relative flex flex-col min-w-0">
+            <div className="custom-glass -mx-2 sm:mx-0 rounded-none sm:rounded-3xl border-x-0 sm:border p-2.5 sm:p-4 shadow-2xl relative flex flex-col min-w-0">
               <div className="border-b border-white/5 px-1 sm:px-2 pb-2 flex items-center justify-between gap-2 text-xs text-slate-400">
                 <span className="font-bold flex items-center gap-1.5 min-w-0 truncate">
                   <Activity className="w-3.5 h-3.5 text-cyan-400 animate-pulse shrink-0" />
