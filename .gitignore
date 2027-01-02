@@ -84,3 +84,11 @@ generate_winter_solstice_2026.py
 ai_precip_anomaly.py
 generate_earthquake_swarm_map.py
 generate_supermoon_viewing_map.py
+daily_tmin_forecast.py
+generate_2027_cyclone_names.py
+generate_earthquake_3d_map.py
+generate_news_headline.py
+generate_synoptic_headline.py
+generate_volcanic_earthquake_map.py
+weather_map_tomorrow.py
+daily_tmax_forecast.py
