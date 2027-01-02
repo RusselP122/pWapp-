@@ -1,4 +1,4 @@
-name: Update FNV3 Large Ensemble Forecast Images
+name: Update FNV3 Large Ensemble Data & Spaghetti Tracks
 
 on:
   schedule:
@@ -37,11 +37,9 @@ jobs:
           python -m pip install matplotlib cartopy pandas numpy requests scikit-learn scipy shapely
           if [ -f requirements_dev.txt ]; then pip install -r requirements_dev.txt; fi
 
-      - name: Run FNV3 Large Ensemble forecast logic
+      - name: Download latest FNV3 Large Ensemble track data
         run: |
-          # Running FNV3 Large Ensemble forecast scripts
-          python Forcast3.py
-          python forcast4.py
+          python scripts/download_fnv3_large.py
 
       - name: Download FNV3 Large Ensemble paired/mean track CSV
         run: |
@@ -91,8 +89,7 @@ jobs:
           git add -u public/data/
           git add -u public/assets/
 
-          # Add forecast PNGs and the proxied CSVs for browser use
-          git add public/assets/fnv3_*.png 2>/dev/null || true
+          # Stage spaghetti PNGs (ActiveTC / Cluster) and obfuscated track datasets
           git add public/assets/WP*.png 2>/dev/null || true
           git add public/assets/CP*.png 2>/dev/null || true
           git add public/assets/MONITORING_*.png 2>/dev/null || true
@@ -108,7 +105,7 @@ jobs:
           if git diff --staged --quiet; then
             echo "No changes to commit"
           else
-            git commit -m "Auto-update FNV3 Large Ensemble forecast images and spaghetti tracks [skip ci]"
+            git commit -m "Auto-update FNV3 Large Ensemble data and spaghetti tracks [skip ci]"
             
             # Retry push up to 5 times in case other workflows push concurrently
             for i in 1 2 3 4 5; do

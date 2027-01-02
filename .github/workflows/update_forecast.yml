@@ -1,4 +1,4 @@
-name: Update Forecast Images
+name: Update Forecast Track Data
 
 on:
   schedule:
@@ -21,11 +21,6 @@ jobs:
       - name: Checkout repository
         uses: actions/checkout@v4
 
-      - name: Install system dependencies
-        run: |
-          sudo apt-get update
-          sudo apt-get install -y libgeos-dev libproj-dev proj-data proj-bin
-
       - name: Set up Python
         uses: actions/setup-python@v5
         with:
@@ -34,14 +29,12 @@ jobs:
       - name: Install dependencies
         run: |
           python -m pip install --upgrade pip
-          python -m pip install matplotlib cartopy pandas numpy requests scikit-learn scipy
+          python -m pip install pandas numpy requests shapely
           if [ -f requirements_dev.txt ]; then pip install -r requirements_dev.txt; fi
 
-      - name: Run forecast logic
+      - name: Download latest WeatherNext / DeepMind ensemble tracks
         run: |
-          # Running forecast scripts
           python Forcast.py
-          python Forcast2.py
 
       - name: Download FNV3 Base paired/mean track CSV
         run: |
@@ -89,8 +82,7 @@ jobs:
           # Stage all modifications and deletions of tracked files in public/data
           git add -u public/data/
 
-          # Add forecast PNGs and the proxied CSVs for browser use
-          git add public/assets/*.png 2>/dev/null || true
+          # Stage obfuscated track datasets and metadata for live canvas rendering
           git add -f public/data/fnv3p2_latest.dat || true
           git add -f public/data/fnv3p2_paired_latest.dat || true
           git add -f public/data/fnv3p1_latest.dat || true
@@ -109,7 +101,7 @@ jobs:
           if git diff --staged --quiet; then
             echo "No changes to commit"
           else
-            git commit -m "Auto-update forecast images [skip ci]"
+            git commit -m "Auto-update forecast track data [skip ci]"
             
             # Retry push up to 5 times in case other workflows push concurrently
             for i in 1 2 3 4 5; do

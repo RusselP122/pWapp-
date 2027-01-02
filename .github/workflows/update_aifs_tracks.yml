@@ -4,7 +4,7 @@ on:
     branches:
       - main
     paths:
-      - 'plot_aifs_tracks.py'
+      - 'tc_aifs_tracks.py'
       - '.github/workflows/update_aifs_tracks.yml'
   schedule:
     - cron: '45 2,8,14,20 * * *' # Run 4 times a day, slightly offset from IFS
@@ -26,23 +26,19 @@ jobs:
         with:
           python-version: '3.10'
           
-      - name: Install system dependencies (eccodes and proj)
+      - name: Install system dependencies (eccodes)
         run: |
           sudo apt-get update
-          sudo apt-get install -y libeccodes-dev libgeos-dev libproj-dev proj-data proj-bin
+          sudo apt-get install -y libeccodes-dev
           
       - name: Install Python dependencies
         run: |
           python -m pip install --upgrade pip
-          pip install pandas ecmwf-opendata eccodes numpy matplotlib cartopy
+          pip install pandas ecmwf-opendata eccodes numpy
           
       - name: Download and Process AIFS Tracks
         run: |
           python tc_aifs_tracks.py
-          
-      - name: Generate static map images
-        run: |
-          python plot_aifs_tracks.py
 
       - name: Commit and push changes
         run: |
@@ -50,12 +46,11 @@ jobs:
           git config --global user.email "github-actions[bot]@users.noreply.github.com"
           python scripts/obfuscate_csvs.py
           git add -f public/data/aifs_tc_latest.dat || true
-          git add public/assets/aifs_tropical_cyclone_* || true
           # Only commit if there are changes
           if git diff --staged --quiet; then
             echo "No changes to commit"
           else
-            git commit -m "Auto-update ECMWF AIFS TC Tracks and Images [skip ci]"
+            git commit -m "Auto-update ECMWF AIFS TC Tracks [skip ci]"
             git pull --rebase origin main
             git push
           fi

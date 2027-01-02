@@ -64,7 +64,7 @@ export const DATASETS = {
         csvPath: "/data/wnv3_latest.dat",
         pairedPath: "/data/wnv3_paired_latest.dat",
         xorKey: 0xAA,
-        totalMembers: 50,
+        totalMembers: 64,
         minRequiredMembers: 25,
         usesCyclesManifest: false,
         supportsTrends: false,
@@ -229,8 +229,12 @@ export function isOriginInBasin(origin, basin) {
 export function parseUtcInitDate(initTimeStr) {
     if (!initTimeStr || initTimeStr === "latest") return null;
     let timeStr = String(initTimeStr).trim();
-    if (!timeStr.includes("Z") && !timeStr.includes("+")) {
-        timeStr = timeStr.replace(" ", "T") + "Z";
+    if (/^\d{4}-\d{2}-\d{2}$/.test(timeStr)) {
+        timeStr = `${timeStr}T00:00:00Z`;
+    } else if (/^\d{4}-\d{2}-\d{2}\s+\d{2}:\d{2}(:\d{2})?$/.test(timeStr)) {
+        timeStr = `${timeStr.replace(/\s+/, "T")}Z`;
+    } else if (!timeStr.includes("Z") && !/[+-]\d{2}:?\d{2}$/.test(timeStr)) {
+        timeStr = `${timeStr.replace(/\s+/, "T")}Z`;
     }
     const d = new Date(timeStr);
     return isNaN(d.getTime()) ? null : d;

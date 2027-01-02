@@ -2,6 +2,7 @@ import {
     decodeObfuscatedDataAsync,
     analyzeEnsembleData,
 } from "../utils/spaghettiAnalysis.js";
+import { parseEnsembleTrackCsv } from "../utils/forecastTracksCanvas.js";
 import { getDatasetConfig } from "../utils/spaghettiConfig.js";
 
 // Cache decoded CSV text by URL path inside the worker so horizon/basin switches
@@ -108,6 +109,41 @@ self.onmessage = async (e) => {
                 requestId,
                 parsedCycles,
             });
+            return;
+        }
+
+        if (type === "PARSE_TRACKS_CANVAS") {
+            const { cacheKey, encryptedCsv, encryptedPaired, datasetId, forceRefresh = false } = payload;
+            const cfg = getDatasetConfig(datasetId);
+            let cached = forceRefresh ? null : decodedCsvCache.get(cacheKey);
+
+            if (!cached) {
+                if (!encryptedCsv) {
+                    throw new Error(`Missing encrypted CSV payload for ${cacheKey}`);
+                }
+                const csvText = await decodeObfuscatedDataAsync(encryptedCsv, cfg.xorKey);
+                const pairedCsvText = encryptedPaired
+                    ? await decodeObfuscatedDataAsync(encryptedPaired, cfg.xorKey)
+                    : null;
+                cached = { csvText, pairedCsvText };
+                decodedCsvCache.set(cacheKey, cached);
+                // Keep worker memory bounded when switching across many archived cycles
+                if (decodedCsvCache.size > 12) {
+                    decodedCsvCache.delete(decodedCsvCache.keys().next().value);
+                }
+            } else if (!cached.pairedCsvText && encryptedPaired) {
+                cached.pairedCsvText = await decodeObfuscatedDataAsync(encryptedPaired, cfg.xorKey);
+            }
+
+            const run = parseEnsembleTrackCsv(cached.csvText, cached.pairedCsvText, {
+                datasetId: cfg.id,
+            });
+            self.postMessage({
+                type: "TRACKS_CANVAS_PARSED",
+                requestId,
+                run,
+            });
+            return;
         }
     } catch (error) {
         self.postMessage({
